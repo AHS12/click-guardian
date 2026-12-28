@@ -1,3 +1,4 @@
+// Package logger keeps the recent activity in memory for the window to show.
 package logger
 
 import (
@@ -5,35 +6,47 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
+	"unicode"
 )
 
-// Logger handles application logging with GUI display
-type Logger struct {
-	logChannel      chan string
-	logHistory      []string
-	logText         *widget.RichText
-	scrollContainer *container.Scroll
-	maxEntries      int
-	once            sync.Once
+// Kind says what an entry is about, so the window can colour it.
+type Kind int
+
+const (
+	Info Kind = iota
+	Allowed
+	Blocked
+	Warning
+	Error
+)
+
+// Entry is one line of the activity log.
+type Entry struct {
+	ID   uint64 // rises by one with each entry
+	Time time.Time
+	Kind Kind
+	Text string
 }
 
-// NewLogger creates a new logger instance
-func NewLogger(logText *widget.RichText, scrollContainer *container.Scroll, maxEntries int) *Logger {
+// Logger collects messages from the application and the mouse hook. It never waits
+// for the window: messages are dropped when they arrive faster than they are read.
+type Logger struct {
+	logChannel chan string
+	maxEntries int
+	once       sync.Once
+
+	mu      sync.Mutex
+	entries []Entry
+	lastID  uint64
+	version uint64
+}
+
+// NewLogger creates a logger that keeps the last maxEntries messages.
+func NewLogger(maxEntries int) *Logger {
 	if maxEntries <= 0 {
 		maxEntries = 100
 	}
-
-	return &Logger{
-		logChannel:      make(chan string, 100),
-		logHistory:      make([]string, 0, maxEntries),
-		logText:         logText,
-		scrollContainer: scrollContainer,
-		maxEntries:      maxEntries,
-	}
+	return &Logger{logChannel: make(chan string, 100), maxEntries: maxEntries}
 }
 
 // GetChannel returns the log channel for sending messages
@@ -45,7 +58,7 @@ func (l *Logger) GetChannel() chan string {
 func (l *Logger) Start() {
 	go func() {
 		for msg := range l.logChannel {
-			l.addLogEntry(msg)
+			l.add(msg, time.Now())
 		}
 	}()
 }
@@ -57,12 +70,12 @@ func (l *Logger) Stop() {
 	})
 }
 
-// Clear clears the log display
+// Clear forgets every entry.
 func (l *Logger) Clear() {
-	l.logHistory = l.logHistory[:0]
-	fyne.Do(func() {
-		l.logText.ParseMarkdown("**Log cleared**\n\n")
-	})
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.entries = nil
+	l.version++
 }
 
 // Log sends a message to the log
@@ -75,23 +88,44 @@ func (l *Logger) Log(format string, args ...interface{}) {
 	}
 }
 
-func (l *Logger) addLogEntry(msg string) {
-	timestamp := time.Now().Format("15:04:05")
-	logEntry := fmt.Sprintf("**[%s]** %s", timestamp, msg)
-
-	l.logHistory = append(l.logHistory, logEntry)
-
-	// Keep only the last maxEntries to prevent memory issues
-	if len(l.logHistory) > l.maxEntries {
-		l.logHistory = l.logHistory[1:]
+// Since returns a copy of the entries and their version, or ok = false when nothing
+// has changed since the version given.
+func (l *Logger) Since(version uint64) (entries []Entry, current uint64, ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if version == l.version {
+		return nil, version, false
 	}
+	return append([]Entry(nil), l.entries...), l.version, true
+}
 
-	// Update the log display on the main UI thread
-	allLogs := strings.Join(l.logHistory, "\n\n")
-	fyne.Do(func() {
-		l.logText.ParseMarkdown(allLogs)
-		if l.scrollContainer != nil {
-			l.scrollContainer.ScrollToBottom()
-		}
-	})
+func (l *Logger) add(msg string, now time.Time) {
+	kind, text := parse(msg)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lastID++
+	l.version++
+	l.entries = append(l.entries, Entry{ID: l.lastID, Time: now, Kind: kind, Text: text})
+	if extra := len(l.entries) - l.maxEntries; extra > 0 {
+		l.entries = append([]Entry(nil), l.entries[extra:]...)
+	}
+}
+
+// parse reads the kind from the markers the hook and application put in a message,
+// and returns the message without its emoji.
+func parse(msg string) (Kind, string) {
+	text := strings.TrimLeftFunc(msg, func(r rune) bool { return r > unicode.MaxASCII || unicode.IsSpace(r) })
+	switch {
+	case strings.HasPrefix(text, "STRICT BLOCK: "):
+		return Blocked, "Blocked: " + strings.TrimPrefix(text, "STRICT BLOCK: ")
+	case strings.HasPrefix(text, "DRAG FIX: "):
+		return Blocked, "Drag fix: " + strings.TrimPrefix(text, "DRAG FIX: ")
+	case strings.HasPrefix(text, "ALLOWED: "):
+		return Allowed, "Allowed: " + strings.TrimPrefix(text, "ALLOWED: ")
+	case strings.HasPrefix(msg, "❌"):
+		return Error, text
+	case strings.HasPrefix(msg, "⚠"):
+		return Warning, text
+	}
+	return Info, text
 }
