@@ -80,7 +80,7 @@ func (c *Counter) show(from, to int, t float32) {
 		if alpha <= 0 {
 			return
 		}
-		txt := canvas.NewText(ch, style.WithAlpha(style.Text, uint8(255*alpha*c.alpha)))
+		txt := canvas.NewText(ch, style.WithAlpha(style.Text, uint8(255*style.Shade(alpha*c.alpha))))
 		txt.TextStyle, txt.TextSize, txt.Alignment = bold, c.textSize, fyne.TextAlignCenter
 		txt.Resize(cell)
 		txt.Move(fyne.NewPos(left+cell.Width*float32(col), top+shift*cell.Height*0.3))

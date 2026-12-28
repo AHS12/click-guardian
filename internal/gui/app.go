@@ -4,6 +4,7 @@ package gui
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -40,20 +41,23 @@ type Application struct {
 	state  ipc.State
 	config config.Config // as changed here, which is the only place it changes
 
-	ring         *components.StatusRing
-	counter      *components.Counter
-	statusText   *canvas.Text
-	toggleButton *components.ActionButton
-	pacer        *smooth.Pacer
-	delaySlider  *widget.Slider
-	activity     *components.ActivityList
-	pages        *components.Pages
-	panelOpen    bool
-	shownBlocked int
-	shownLog     []logger.Entry
-	titleStyled  bool
-	minimized    bool
-	lost         bool // no connection for a while
+	ring          *components.StatusRing
+	counter       *components.Counter
+	statusText    *canvas.Text
+	toggleButton  *components.ActionButton
+	pacer         *smooth.Pacer
+	delaySlider   *widget.Slider
+	activity      *components.ActivityList
+	pages         *components.Pages
+	panelOpen     bool
+	about         *components.Panel // nil until it is opened
+	settings      *components.Panel // the same
+	settingsShows settingsState
+	shownBlocked  int
+	shownLog      []logger.Entry
+	titleStyled   bool
+	minimized     bool
+	lost          bool // no connection for a while
 }
 
 // NewApplication creates the window for a connected link.
@@ -138,7 +142,12 @@ func (app *Application) setupUI() {
 	app.statusText = canvas.NewText("Stopped", style.WithAlpha(style.Text, 0xd0))
 	app.statusText.TextSize = 13
 	app.statusText.Alignment = fyne.TextAlignCenter
+	shown := float32(1)
 	app.ring.OnTextAlpha = func(a float32) {
+		if a = style.Shade(a); a == shown {
+			return
+		}
+		shown = a
 		caption.Color = style.WithAlpha(style.Text, uint8(255*a))
 		app.statusText.Color = style.WithAlpha(style.Text, uint8(0xd0*a))
 		caption.Refresh()
@@ -171,7 +180,7 @@ func (app *Application) setupUI() {
 	// About and Settings sit in the empty corner beside the circle
 	corner := container.NewBorder(container.New(layout.NewCustomPaddedHBoxLayout(2),
 		layout.NewSpacer(),
-		components.NewIconButton(components.GlyphInfo, "About", func() { app.pages.Open("About", panels.About()) }),
+		components.NewIconButton(components.GlyphInfo, "About", app.showAbout),
 		components.NewIconButton(components.GlyphSettings, "Settings", app.showSettings),
 	), nil, nil, nil)
 
@@ -212,15 +221,35 @@ func (app *Application) windowSize() fyne.Size {
 	return fyne.NewSize(float32(app.config.WindowWidth), float32(app.config.WindowHeight)).Max(fyne.NewSize(380, 680))
 }
 
+// showAbout slides in the about page.
+func (app *Application) showAbout() {
+	if app.about == nil {
+		app.about = app.pages.NewPanel("About", panels.About())
+	}
+	app.pages.Open(app.about)
+}
+
+// settingsState is what the settings page shows that can change without it.
+type settingsState struct{ active, autoStart bool }
+
 // showSettings slides in the settings page.
 func (app *Application) showSettings() {
-	app.pages.Open("Settings", panels.Settings(&app.config, app.state.Buttons, app.state.AutoStart, app.state.Status == ipc.Active, panels.SettingsCallbacks{
+	shows := settingsState{app.state.Status == ipc.Active, app.state.AutoStart}
+	if app.settings == nil || app.settingsShows != shows {
+		app.settings, app.settingsShows = app.newSettings(), shows
+	}
+	app.pages.Open(app.settings)
+}
+
+func (app *Application) newSettings() *components.Panel {
+	return app.pages.NewPanel("Settings", panels.Settings(&app.config, app.state.Buttons, app.state.AutoStart, app.state.Status == ipc.Active, panels.SettingsCallbacks{
 		OnMinimizeToTrayChanged: func(val bool) {
 			app.config.MinimizeToTray = val
 			app.saveConfig()
 		},
 		OnAutoStartChanged: func(val bool) {
 			app.link.Send(ipc.ToBackground{Command: ipc.SetAutoStart, On: val})
+			app.settings = nil // it may not work out, so show what it really is next time
 		},
 		OnProtectedButtonsChanged: func(buttons []string) {
 			app.config.ProtectedButtons = buttons
@@ -293,11 +322,11 @@ func (app *Application) handleWindowClose() {
 	app.quit()
 }
 
+// quit ends the program at once. Fyne's own way out can wait forever for an event it has
+// lost, and there is nothing to save here: the background program has the settings.
 func (app *Application) quit() {
-	if app.pacer != nil {
-		app.pacer.End()
-	}
-	app.app.Quit()
+	app.link.Close()
+	os.Exit(0)
 }
 
 func (app *Application) checkWindow() {

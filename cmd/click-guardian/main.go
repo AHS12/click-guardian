@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"click-guardian/internal/config"
@@ -61,6 +62,7 @@ func main() {
 		}
 		return
 	}
+	debug.SetGCPercent(50) // less memory for slightly more work
 	gui.NewApplication(link, state).Run()
 }
 

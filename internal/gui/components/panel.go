@@ -33,11 +33,15 @@ func NewPages(main fyne.CanvasObject) *Pages {
 	return p
 }
 
-// Open slides in a panel with a title and a back button.
-func (p *Pages) Open(title string, content fyne.CanvasObject) {
-	if p.panel != nil {
-		return
-	}
+// Panel is a page that can be opened again and again. Fyne holds on to the text of pages it
+// has drawn, so using one again saves memory.
+type Panel struct {
+	object fyne.CanvasObject
+	body   *container.Scroll
+}
+
+// NewPanel creates a panel with a title and a back button.
+func (p *Pages) NewPanel(title string, content fyne.CanvasObject) *Panel {
 	heading := canvas.NewText(title, style.Text)
 	heading.TextStyle.Bold = true
 	heading.TextSize = 18
@@ -45,7 +49,19 @@ func (p *Pages) Open(title string, content fyne.CanvasObject) {
 
 	header := container.NewHBox(back, container.NewCenter(heading), layout.NewSpacer())
 	body := container.NewVScroll(container.NewPadded(content))
-	p.panel = container.NewStack(newBlocker(), container.NewPadded(container.NewBorder(header, nil, nil, nil, body)))
+	return &Panel{
+		object: container.NewStack(newBlocker(), container.NewPadded(container.NewBorder(header, nil, nil, nil, body))),
+		body:   body,
+	}
+}
+
+// Open slides in a panel, unless one is open.
+func (p *Pages) Open(panel *Panel) {
+	if p.panel != nil {
+		return
+	}
+	panel.body.ScrollToTop()
+	p.panel = panel.object
 	p.Object.Objects = []fyne.CanvasObject{p.main, p.panel}
 	p.changed(true)
 	p.run(1, 0, func() { p.main.Hide() })

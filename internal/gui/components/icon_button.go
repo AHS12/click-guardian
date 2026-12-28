@@ -95,7 +95,7 @@ func (b *IconButton) restyle() {
 		b.back.FillColor = style.WithAlpha(style.Text, uint8(0x14*b.level))
 		b.back.Refresh()
 		if b.symbol != nil {
-			b.symbol.Color = style.Mix(style.Muted, style.Text, b.level)
+			b.symbol.Color = style.Mix(style.Muted, style.Text, style.Shade(b.level))
 			b.symbol.Refresh()
 		}
 	})

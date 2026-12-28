@@ -130,6 +130,13 @@ func Mix(a, b color.NRGBA, t float32) color.NRGBA {
 	return color.NRGBA{R: mix(a.R, b.R), G: mix(a.G, b.G), B: mix(a.B, b.B), A: mix(a.A, b.A)}
 }
 
+// Shade rounds t for a fade of text. Fyne draws text once for each colour and keeps every
+// one for a minute, so a fade uses a few shades that are the same each time.
+func Shade(t float32) float32 {
+	const steps = 12
+	return float32(int(t*steps+0.5)) / steps
+}
+
 // Motion reports whether the user wants animations.
 func Motion() bool {
 	return fyne.CurrentApp() == nil || fyne.CurrentApp().Settings().ShowAnimations()

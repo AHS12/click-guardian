@@ -10,9 +10,9 @@ import (
 
 // Pacer runs a frame of the window each time the screen refreshes.
 type Pacer struct {
-	on, ended atomic.Bool
-	until     atomic.Int64 // when the frames for an animation end, in Unix milliseconds
-	wake      chan struct{}
+	on    atomic.Bool
+	until atomic.Int64 // when the frames for an animation end, in Unix milliseconds
+	wake  chan struct{}
 }
 
 // SetActive turns the extra frames on or off. They cost some CPU time even when nothing
@@ -38,12 +38,9 @@ func (p *Pacer) wakeUp() {
 	}
 }
 
-// End stops the pacer for good. Call it on the main thread before the app quits.
-func (p *Pacer) End() { p.ended.Store(true) }
-
 // run calls frame after each wait. frame has to return only when it is done.
 func (p *Pacer) run(wait func() bool, frame func()) {
-	for !p.ended.Load() {
+	for {
 		if !p.on.Load() && time.Now().UnixMilli() >= p.until.Load() {
 			<-p.wake
 			continue

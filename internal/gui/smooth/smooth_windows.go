@@ -46,9 +46,6 @@ func Start(w fyne.Window) *Pacer {
 		return r == 0
 	}, func() {
 		fyne.DoAndWait(func() {
-			if p.ended.Load() {
-				return
-			}
 			pollEvents(d)
 			tickAnimations(runner)
 			drawSingleFrame(d)
