@@ -1,0 +1,67 @@
+name: macOS Build
+
+# Builds the universal app and its disk image, then on Apple silicon and on Intel installs
+# it from the disk image, starts it and takes a screenshot. Started by ci.yml and
+# release.yml, or by hand. The files, screenshots and logs are this run's artifacts.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Build
+        run: bash build/darwin/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-packages
+          path: dist/release/
+          if-no-files-found: error
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: apple-silicon
+            runner: macos-15
+          - system: intel
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-packages
+          path: dist
+      - name: Install from the disk image
+        run: |
+          set -euo pipefail
+          mount=$(hdiutil attach dist/*.dmg -nobrowse | tail -1 | awk -F'\t' '{print $NF}')
+          test -L "$mount/Applications"
+          cp -R "$mount/Click Guardian.app" /Applications/
+          hdiutil detach "$mount"
+          codesign --verify --deep --strict "/Applications/Click Guardian.app"
+      - name: Start it and take a screenshot
+        run: |
+          mkdir -p out
+          open "/Applications/Click Guardian.app"
+          sleep 15
+          screencapture -x out/screenshot.png || echo "No screenshot on this runner"
+          cat "$HOME/Library/Caches/ClickGuardian/crash.log" || true
+          pgrep -lx click-guardian
+          pgrep -lf click-guardian-background
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-${{ matrix.system }}-test
+          path: out/

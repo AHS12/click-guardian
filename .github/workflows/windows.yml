@@ -1,0 +1,113 @@
+name: Windows Build
+
+# Builds the MSI, the setup program and the portable zip, then on clean runners installs
+# each, checks that the app starts, and uninstalls it.
+# Started by ci.yml and release.yml, or by hand. The files, screenshots and logs are this
+# run's artifacts.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          location: C:\
+          install: mingw-w64-x86_64-gcc
+      - name: Install NSIS and WiX if the runner lacks them
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis --no-progress -y }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin\candle.exe")) { choco install wixtoolset --no-progress -y }
+      - name: Build
+        shell: powershell
+        run: scripts\release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: |
+            dist/release/*.msi
+            dist/release/*.exe
+            dist/release/*.zip
+          if-no-files-found: error
+
+  install:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [msi, setup]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-packages
+          path: dist
+
+      - name: Install
+        shell: pwsh
+        run: |
+          if ('${{ matrix.kind }}' -eq 'msi') {
+            $p = Start-Process msiexec -ArgumentList '/i', (Get-Item dist/*.msi).FullName, '/qn', '/l*v', 'install.log' -PassThru -Wait
+            $folder = "${env:ProgramFiles(x86)}\Click Guardian"
+          } else {
+            $p = Start-Process (Get-Item dist/*-setup.exe).FullName -ArgumentList '/S' -PassThru -Wait
+            $folder = "$env:LOCALAPPDATA\Programs\Click Guardian"
+          }
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60 -ErrorAction SilentlyContinue; throw "The installer failed: $($p.ExitCode)" }
+          foreach ($name in 'click-guardian.exe', 'click-guardian-background.exe') {
+            if (-not (Test-Path "$folder\$name")) { throw "$name was not installed" }
+          }
+          "FOLDER=$folder" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # The window needs OpenGL, which a runner without a graphics card may not have, so
+      # what has to work here is the part that protects.
+      - name: Start it and take a screenshot
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Start-Process "$env:FOLDER\click-guardian.exe" -ArgumentList '--auto-protect'
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bitmap.Save("$pwd\out\screenshot.png")
+          Get-Process click-guardian* | Format-Table Id, ProcessName, PrivateMemorySize64
+          Get-Content "$env:LOCALAPPDATA\ClickGuardian\progress.json"
+          if (-not (Get-Process click-guardian-background -ErrorAction SilentlyContinue)) { throw 'The background program is not running' }
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          if ('${{ matrix.kind }}' -eq 'msi') {
+            $p = Start-Process msiexec -ArgumentList '/x', (Get-Item dist/*.msi).FullName, '/qn' -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "The uninstaller failed: $($p.ExitCode)" }
+          } else {
+            Start-Process "$env:FOLDER\uninstall.exe" -ArgumentList '/S'
+          }
+          foreach ($second in 1..60) {
+            if (-not (Test-Path "$env:FOLDER\click-guardian.exe")) { break }
+            Start-Sleep 1
+          }
+          if (Test-Path "$env:FOLDER\click-guardian.exe") { throw 'The app is still there' }
+          if (Get-Process click-guardian* -ErrorAction SilentlyContinue) { throw 'The app is still running' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-${{ matrix.kind }}-test
+          path: |
+            out/
+            install.log

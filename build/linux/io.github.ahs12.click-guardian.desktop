@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Click Guardian
+Comment=Prevents accidental double clicks
+Exec=click-guardian
+Icon=click-guardian
+Terminal=false
+Categories=Utility;
+Keywords=mouse;double;click;
+StartupNotify=true
+StartupWMClass=io.github.ahs12.click-guardian

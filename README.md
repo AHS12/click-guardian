@@ -20,14 +20,14 @@
   <a href="https://github.com/AHS12/click-guardian/releases">
     <img src="https://img.shields.io/github/v/release/AHS12/click-guardian" alt="Latest Release">
   </a>
-  <a href="https://github.com/AHS12/click-guardian/actions/workflows/windows_build.yml">
-    <img src="https://github.com/AHS12/click-guardian/actions/workflows/windows_build.yml/badge.svg" alt="Build Status">
+  <a href="https://github.com/AHS12/click-guardian/actions/workflows/ci.yml">
+    <img src="https://github.com/AHS12/click-guardian/actions/workflows/ci.yml/badge.svg" alt="Build Status">
   </a>
 </p>
 
 
 <p align="center">
-  <strong>An application that prevents accidental double-clicks by introducing a customizable delay between mouse clicks - currently available on Windows.</strong>
+  <strong>An application that prevents accidental double-clicks by introducing a customizable delay between mouse clicks. For Windows, macOS and Linux.</strong>
 </p>
 
 <p align="center">
@@ -78,26 +78,25 @@ _Tip: Start with the default 50ms delay - it works well for most users._
 
 ### Download Release
 
-**Official releases with proper versioning, code signing, and Windows integration:**
+Get the file for your system from the [Releases](../../releases) page:
 
-1. Go to [Releases](../../releases) page
-2. Download the latest portable version `click-guardian-v*.zip`
-3. Extract and run `click-guardian.exe`
-4. Or you can download and install using the `msi` installer `click-guardian-installer.msi`
+| System | File |
+|---|---|
+| Windows | `click-guardian-*-windows-setup.exe`, which needs no administrator |
+| Windows, for every user | `click-guardian-installer.msi` |
+| Windows, no installation | `click-guardian-v*-windows-portable.zip`: extract it and run `click-guardian.exe` |
+| macOS 12 or later | `click-guardian-*-mac-universal.dmg` |
+| Ubuntu, Debian | `click-guardian-*-linux-amd64.deb` |
+| Fedora | `click-guardian-*-linux-x86_64.rpm` |
+| Arch | `click-guardian-*-linux-x86_64.pkg.tar.zst` |
+| Other Linux | `click-guardian-*-linux-x86_64.AppImage` |
 
+The files are not signed, so Windows and macOS warn the first time you open the app. macOS
+also asks you to allow Click Guardian under Accessibility, which it needs to filter clicks.
 
 ### Build from Source
 
-For development or custom builds, see [**Release Build Guide**](docs/RELEASE_BUILD.md) for professional builds with:
-
-- Proper versioning and metadata
-- Windows resources and icons
-- Optional code signing
-- Release packaging
-
-**Quick development build:**
-
-For detailed build instructions, see [**Development Guide**](docs/DEVELOPMENT.md)
+See [Build](docs/BUILD.md), or [Release](docs/RELEASE_BUILD.md) for the installers.
 
 ## Configuration
 
@@ -147,9 +146,9 @@ While Click Guardian is legitimate accessibility software, its technical methods
 
 ## Cross-Platform Support
 
-- **Windows**: ✅ Fully supported (current)
-- **Linux**: 🚧 Planned (X11/Wayland support)
-- **macOS**: 🚧 Planned
+- **Windows**: ✅ In use since version 1
+- **macOS**: 🧪 New in version 2
+- **Linux**: 🧪 New in version 2 (X11 and Wayland)
 
 ## Contributing
 

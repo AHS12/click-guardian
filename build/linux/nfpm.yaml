@@ -1,0 +1,77 @@
+# The .deb, .rpm and Arch package, made by build/linux/package.sh with nfpm.
+# https://nfpm.goreleaser.com
+name: "click-guardian"
+arch: "amd64"
+platform: "linux"
+version: "${VERSION}"
+release: "1"
+section: "utils"
+priority: "optional"
+maintainer: "AHS12 <AHS12@users.noreply.github.com>"
+description: "Prevents accidental double clicks from a worn-out mouse."
+vendor: "AHS12"
+homepage: "https://github.com/AHS12/click-guardian"
+license: "GPL-3.0-only"
+
+contents:
+  - src: "dist/linux/click-guardian"
+    dst: "/usr/bin/click-guardian"
+    file_info: {mode: 0755}
+  - src: "dist/linux/click-guardian-background"
+    dst: "/usr/bin/click-guardian-background"
+    file_info: {mode: 0755}
+  - src: "build/linux/io.github.ahs12.click-guardian.desktop"
+    dst: "/usr/share/applications/io.github.ahs12.click-guardian.desktop"
+  - src: "dist/linux/icons/hicolor"
+    dst: "/usr/share/icons/hicolor"
+    type: tree
+  # Access to the mouse for the person at the computer
+  - src: "internal/background/60-click-guardian.rules"
+    dst: "/usr/lib/udev/rules.d/60-click-guardian.rules"
+  - src: "build/linux/modules.conf"
+    dst: "/usr/lib/modules-load.d/click-guardian.conf"
+  - src: "LICENSE.txt"
+    dst: "/usr/share/licenses/click-guardian/LICENSE.txt"
+
+depends:
+  - libgl1
+  - libx11-6
+  - libxcursor1
+  - libxi6
+  - libxinerama1
+  - libxrandr2
+  - libxxf86vm1
+  - libwayland-client0
+  - libwayland-cursor0
+  - libwayland-egl1
+  - libxkbcommon0
+
+overrides:
+  rpm:
+    depends:
+      - libglvnd-glx
+      - libX11
+      - libXcursor
+      - libXi
+      - libXinerama
+      - libXrandr
+      - libXxf86vm
+      - libwayland-client
+      - libwayland-cursor
+      - libwayland-egl
+      - libxkbcommon
+  archlinux:
+    depends:
+      - libglvnd
+      - libx11
+      - libxcursor
+      - libxi
+      - libxinerama
+      - libxrandr
+      - libxxf86vm
+      - wayland
+      - libxkbcommon
+
+scripts:
+  postinstall: "build/linux/postinstall.sh"
+  postremove: "build/linux/postinstall.sh"

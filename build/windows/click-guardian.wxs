@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The MSI: installs for every user of the computer, and asks for administrator rights.
+     The upgrade code is version 1's, so this replaces it. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Product Id="*" Name="Click Guardian" Language="1033" Version="$(var.Version)" Manufacturer="Click Guardian Project" UpgradeCode="d900466f-5e04-43c5-b7f4-cbeb7ce26bce">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" Description="Click Guardian $(var.Version) Installer" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon.exe" SourceFile="build\windows\app-icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/AHS12/click-guardian" />
+    <WixVariable Id="WixUILicenseRtf" Value="build\windows\license.rtf" />
+
+    <!-- Files in use can't be replaced, and the app is always running in the tray -->
+    <util:CloseApplication Id="CloseBackground" Target="click-guardian-background.exe" TerminateProcess="0" RebootPrompt="no" />
+    <util:CloseApplication Id="CloseWindow" Target="click-guardian.exe" TerminateProcess="0" RebootPrompt="no" />
+
+    <!-- Runs as the user, whose scheduled task it removes -->
+    <CustomAction Id="RemoveTask" FileKey="BackgroundExe" ExeCommand="--uninstall" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveTask" Before="InstallValidate">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLDIR" Name="Click Guardian" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="Window" Guid="ea91758f-b81c-4384-8bbc-ddb21be99e96">
+        <File Id="WindowExe" Source="$(var.Files)\click-guardian.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Click Guardian" Description="Double-Click Protection" Icon="AppIcon.exe" Advertise="yes" WorkingDirectory="INSTALLDIR" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Click Guardian" Description="Double-Click Protection" Icon="AppIcon.exe" Advertise="yes" WorkingDirectory="INSTALLDIR" />
+        </File>
+      </Component>
+      <Component Id="Background" Guid="4c9f0d5e-7a5b-4a53-9f0a-2a6c1a5f7b61">
+        <File Id="BackgroundExe" Source="$(var.Files)\click-guardian-background.exe" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="App" Title="Click Guardian" Level="1">
+      <ComponentRef Id="Window" />
+      <ComponentRef Id="Background" />
+    </Feature>
+    <UIRef Id="WixUI_Minimal" />
+  </Product>
+</Wix>

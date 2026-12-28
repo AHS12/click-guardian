@@ -12,6 +12,12 @@ Status: draft, 2026-11-21.
 > same small window and look, now animated. The hook, the background process, macOS, Linux and
 > distribution come later. The Wails sections and the memory table below are kept as research
 > and are no longer the plan. The table used full working set, which overstates memory use.
+>
+> **Update, 2026-12-28: two programs.** The window and the background program are now
+> separate ([how they run](SINGLE_INSTANCE.md)). Task Scheduler, launchd and systemd restart
+> the background program; there is no guard of our own. On Linux it runs as the user, with a
+> udev rule for access to the mouse, instead of the root helper described below. Packaging
+> for all three systems follows the template ([release](RELEASE_BUILD.md)).
 
 **Where the work happens:**
 - **v2:** a fresh clone of `git@github.com:AHS12/click-guardian.git` in `K:\Projects\click-guardian`, on `v2/*` branches.

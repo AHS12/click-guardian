@@ -39,8 +39,7 @@ Click the **Settings** (gear icon) button to open the configuration window. The 
   - Higher values = stricter blocking
 
 - **Application Behavior:**
-  - **Minimize to system tray when closing:** If checked, closing the window will minimize the app to the tray instead of exiting.
-  - **Start with Windows:** If checked, Click Guardian will launch automatically when you start your computer.
+  - **Start with Windows** (or "when signing in"): starts Click Guardian when you sign in, and starts it again if it ever crashes.
 
 #### 🖱️ Buttons Tab
 
@@ -131,8 +130,8 @@ While Click Guardian is legitimate accessibility software, its technical methods
 
 ## System Tray
 
-- When minimized, Click Guardian stays in your system tray.
-- Right-click the tray icon for quick access to start/stop protection or exit the app.
+- Closing the window leaves Click Guardian protecting in the system tray, using very little memory.
+- Click the tray icon to open the window, or right-click it to start or stop protection or to quit.
 
 ---
 

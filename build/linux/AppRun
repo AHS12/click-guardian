@@ -1,0 +1,9 @@
+#!/bin/sh
+# One AppImage holds both programs. "--background" runs the one that stays in the tray.
+here="$(dirname "$(readlink -f "$0")")"
+export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ "$1" = "--background" ]; then
+    shift
+    exec "$here/usr/bin/click-guardian-background" "$@"
+fi
+exec "$here/usr/bin/click-guardian" "$@"

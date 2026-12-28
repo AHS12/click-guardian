@@ -3,69 +3,21 @@
 ## Project Structure
 
 ```
-click-guardian/
-├── assets/                      # Static assets
-│   ├── icon-modern-shield.svg
-│   ├── icon-modern-shield-solid.svg
-│   ├── icon-modern-shield-simplified.svg
-│   └── tray-icon.ico            # Source tray icon (ICO, for bundling)
-├── build/
-│   ├── build.conf               # Build configuration
-│   ├── scripts/
-│   │   ├── create-icon.ps1
-│   │   └── sign-code.bat
-│   ├── temp/
-│   │   ├── app.syso
-│   │   ├── click-guardian-v1.0.0-windows/
-│   │   │   ├── LICENSE.txt
-│   │   │   └── README.txt
-│   │   └── click-guardian-v1.0.1-windows/
-│   └── windows/
-│       ├── app-icon.ico
-│       ├── app-manifest.xml
-│       └── app.rc
-├── cmd/
-│   └── click-guardian/          # Main application entry point
-│       └── main.go
-├── dist/                        # Build outputs (git ignored)
-├── docs/                        # Documentation
-│   ├── BUILD.md
-│   ├── DEVELOPMENT.md
-│   └── VSCODE_SETUP.md
-├── internal/                    # Private application code
-│   ├── config/                  # Configuration management
-│   │   └── config.go
-│   ├── gui/                     # GUI application logic
-│   │   ├── app.go
-│   │   ├── icon.go
-│   │   ├── resources.go         # All Fyne resources in one place (icon, SVG icon)
-│   │   ├── icon_resource.go     # Auto-generated: main app icon (SVG)
-│   │   ├── trayicon_resource.go # Auto-generated: tray icon (ICO)
-│   │
-│   ├── hooks/                   # Platform-specific mouse hooks
-│   │   ├── hook.go
-│   │   ├── hook_windows.go      # Windows implementation
-│   │   └── hook_unsupported.go  # Fallback for other platforms
-│   └── logger/                  # Logging functionality
-│       └── logger.go
-├── pkg/                         # Public packages (for future use)
-│   └── platform/                # Platform detection utilities
-│       ├── autostart_other.go
-│       ├── autostart_windows.go
-│       └── platform.go
-├── scripts/                     # Build and development scripts
-│   ├── build.bat
-│   ├── build.sh
-│   ├── dev.bat
-│   ├── release-build.bat
-│   ├── troubleshoot.bat
-│   └── README.md
-├── .vscode/                     # VSCode configuration
-├── click-guardian.code-workspace # VSCode workspace file
-├── go.mod
-├── go.sum
-└── README.md
+cmd/click-guardian/             The window's program
+cmd/click-guardian-background/  The background program: mouse filter and tray icon
+internal/gui/                   The window (Fyne)
+internal/background/            What the background program does
+internal/hooks/                 The mouse filter for each system
+internal/ipc/                   How the two programs talk
+internal/supervise/             Starting at sign-in and after a crash, for each system
+internal/config, logger, version
+pkg/platform/                   Message boxes and system details
+build/windows, darwin, linux    Installers and packages
+scripts/                        Build scripts for development and Windows releases
+.github/workflows/              Tests, packages and releases
 ```
+
+[How the two programs run](SINGLE_INSTANCE.md) explains the split.
 
 ---
 
@@ -73,10 +25,8 @@ click-guardian/
 
 ### Prerequisites
 
-- **Windows operating system** (primary supported platform)
 - **Go 1.24.1 or later** ([download](https://go.dev/dl/))
-- **Fyne 2.6.1 or later** ([docs](https://fyne.io/))
-- **CGO enabled** (required for Windows API integration)
+- **A C compiler**, which Fyne needs (see [Build](BUILD.md))
 
 #### Recommended Development Environment: MSYS2
 
@@ -149,24 +99,6 @@ If you encounter build issues, ensure you are using the **MinGW 64-bit** termina
    scripts\release-build.bat
    ```
 
-### Manual Build Options
-
-you can read the `scripts\build.bat` to get all the build command
-
-### Running the Application
-
-After building, run the executable:
-
-```bash
-go run .\cmd\click-guardian\main.go
-```
-
-**For Development:**
-
-```bash
-scripts\dev.bat
-```
-
 ### VSCode Setup
 
 **Recommended:** Open the workspace file for optimal configuration:
@@ -188,76 +120,22 @@ This workspace file includes:
 - See `docs/VSCODE_SETUP.md` for detailed solutions
 - Reload window: `Ctrl+Shift+P` → "Developer: Reload Window"
 
-### Cross-platform Build
-
-```bash
-# Make script executable (Linux/macOS)
-chmod +x scripts/build.sh
-
-# Build for all platforms
-scripts/build.sh
-```
-
-## Architecture
-
-### Core Components
-
-1. **GUI Layer** (`internal/gui/`)
-
-   - Fyne-based user interface
-   - Application state management
-   - User interaction handling
-
-2. **Hook Layer** (`internal/hooks/`)
-
-   - Platform-specific mouse hook implementations
-   - Windows: Low-level mouse hook using Windows API
-   - Other platforms: Placeholder implementation
-
-3. **Configuration** (`internal/config/`)
-
-   - Application settings
-   - Validation logic
-   - Default values
-
-4. **Logging** (`internal/logger/`)
-   - Real-time log display
-   - Message formatting
-   - Thread-safe logging
-
-### Platform Support
-
-Currently fully supported:
-
-- Windows (x86, x64)
-
-Planned support:
-
-- Linux (X11/Wayland)
-- macOS
-
-## Adding New Platforms
-
-1. Create platform-specific hook implementation in `internal/hooks/`
-2. Use build tags to conditionally compile: `//go:build yourplatform`
-3. Implement the `MouseHook` interface
-4. Update build scripts to include the new platform
-
-## Dependencies
-
-- **Fyne v2**: GUI framework
-- **Windows API**: For mouse hooking on Windows (CGO)
+See [Build](BUILD.md) for other systems and [Release](RELEASE_BUILD.md) for installers.
 
 ## Development Tips
 
 - **Use `scripts/dev.bat`** for quick testing during development
-- **Check `internal/hooks/hook_unsupported.go`** for reference implementation
-- **All builds output to `dist/` directory** (git ignored)
+- **All builds output to `dist/`** (git ignored)
 - **Open the `.code-workspace` file** instead of the folder for best VSCode experience
-- **Use the console version** for debugging output
-- **Icon resources** are auto-generated in `internal/gui/resources.go` using `fyne bundle`
+- `click-guardian-background --version` and `--data-dir DIR` help when testing
 
-## Project Configuration
+## Updating Fyne
+
+On Windows, `internal/gui/smooth` draws the window at the screen's refresh rate instead of
+Fyne's fixed 60 frames a second. It calls three internal functions of Fyne's loop, so after
+updating Fyne, check that `internal/driver/glfw/loop.go` still works the same way, then start
+and stop protection and open Settings. If the build fails on one of those functions, it was
+renamed or removed.
 
 ## Icon Management
 
@@ -266,17 +144,7 @@ The application uses SVG and ICO icons that are converted to Go resources using 
 ```bash
 # Regenerate main app icon resource (SVG)
 fyne bundle -pkg resources -o internal/gui/resources/icon_resource.go assets/icon-modern-shield-solid.svg
-
-# Regenerate tray icon resource (ICO)
-fyne bundle -pkg resources -o internal/gui/resources/trayicon_resource.go assets/tray-icon.ico
 ```
 
-- **Note:** The generated files `icon_resource.go` and `trayicon_resource.go` are used directly by the application for icon resources.
-- If you update the icon files, rerun the above commands to regenerate the resources.
-
-### Build Scripts
-
-- `scripts/build.bat` - Windows production build
-- `scripts/dev.bat` - Development build and run
-- `scripts/troubleshoot.bat` - VSCode/Go environment diagnosis
-- `scripts/build.sh` - Cross-platform build script (future)
+The tray icon is `internal/background/icon/tray.ico` and `tray.png`, built in directly.
+`build/appicon.png` is the same picture at 1024 px, for macOS.

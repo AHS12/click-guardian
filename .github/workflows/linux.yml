@@ -1,0 +1,146 @@
+name: Linux Build
+
+# Builds the .deb, .rpm, Arch package and AppImage, then installs each on a clean system,
+# starts the app and takes a screenshot. Started by ci.yml and release.yml, or by hand.
+# The files, screenshots and logs are this run's artifacts.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The oldest supported Ubuntu, so the programs run on every newer system too
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev librsvg2-bin file
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.3
+      - name: Build
+        run: PATH="$PATH:$(go env GOPATH)/bin" bash build/linux/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/release/
+          if-no-files-found: error
+
+  # A real mouse filter on a real kernel: a virtual mouse clicks, and the clicks that get
+  # through are counted. Needs /dev/uinput, which the runner itself has and a container
+  # doesn't.
+  filter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Test with a virtual mouse
+        run: |
+          sudo modprobe uinput
+          ls -l /dev/uinput
+          CGO_ENABLED=0 go test -c -o hooks.test ./internal/hooks
+          sudo CLICK_GUARDIAN_UINPUT=1 ./hooks.test -test.v
+
+  install:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: ubuntu-24.04
+            image: ubuntu:24.04
+            install: |
+              apt-get update
+              apt-get install -y --no-install-recommends xvfb xauth imagemagick dbus-daemon libgl1-mesa-dri ca-certificates
+              apt-get install -y ./*.deb
+          - system: debian-12
+            image: debian:12
+            install: |
+              apt-get update
+              apt-get install -y --no-install-recommends xvfb xauth imagemagick dbus-daemon libgl1-mesa-dri ca-certificates
+              apt-get install -y ./*.deb
+          - system: fedora
+            image: fedora:latest
+            install: |
+              dnf install -y xorg-x11-server-Xvfb xauth ImageMagick dbus-daemon mesa-dri-drivers which
+              dnf install -y ./*.rpm
+          - system: arch
+            image: archlinux:latest
+            install: |
+              pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth imagemagick dbus mesa which
+              pacman -U --noconfirm ./*.pkg.tar.zst
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+      - name: Install
+        run: |
+          ${{ matrix.install }}
+          test -x /usr/bin/click-guardian-background
+          test -f /usr/lib/udev/rules.d/60-click-guardian.rules
+          test -f /usr/share/icons/hicolor/256x256/apps/click-guardian.png
+      - name: Start it and take a screenshot
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          HOME: /root
+        run: |
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c '
+            click-guardian > out/app.log 2>&1 & app=$!
+            sleep 12
+            import -window root out/screenshot.png
+            kill -0 $app && pidof click-guardian-background && echo running > out/status
+            kill $app; click-guardian-background --close
+          ' || true
+          cat out/app.log
+          test "$(cat out/status)" = running
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-${{ matrix.system }}-test
+          path: out/
+
+  appimage:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+      - name: Start the AppImage and take a screenshot
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1" # works without FUSE
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick libgl1 libgl1-mesa-dri
+          chmod +x ./*.AppImage
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c '
+            ./*.AppImage > out/app.log 2>&1 & app=$!
+            sleep 15
+            import -window root out/screenshot.png
+            kill -0 $app && pidof click-guardian-background && echo running > out/status
+            ./*.AppImage --background --close; kill $app
+          ' || true
+          cat out/app.log
+          test "$(cat out/status)" = running
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-appimage-test
+          path: out/
