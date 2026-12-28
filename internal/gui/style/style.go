@@ -98,26 +98,6 @@ func (a Accent) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 	return a.Theme.Color(name, v)
 }
 
-// Compact is Theme without the space widgets keep around their text.
-type Compact struct{ Theme }
-
-func (c Compact) Size(name fyne.ThemeSizeName) float32 {
-	if name == theme.SizeNameInnerPadding {
-		return 2
-	}
-	return c.Theme.Size(name)
-}
-
-// Note is Compact with quieter text.
-type Note struct{ Compact }
-
-func (n Note) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
-	if name == theme.ColorNameForeground {
-		return Muted
-	}
-	return n.Compact.Color(name, v)
-}
-
 // WithAlpha returns c at the given opacity.
 func WithAlpha(c color.NRGBA, a uint8) color.NRGBA {
 	c.A = a

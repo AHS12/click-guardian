@@ -9,7 +9,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"click-guardian/internal/gui/style"
@@ -154,10 +153,7 @@ func NewHeading(text string) *canvas.Text {
 
 // NewNote creates wrapped, quiet text.
 func NewNote(text string) fyne.CanvasObject {
-	l := widget.NewLabel(text)
-	l.Wrapping = fyne.TextWrapWord
-	l.SizeName = theme.SizeNameCaptionText
-	return container.NewThemeOverride(l, style.Note{})
+	return NewParagraph(text, style.Muted)
 }
 
 // NewValueSlider creates a titled slider with its value shown on the right.

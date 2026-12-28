@@ -6,8 +6,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
 	"click-guardian/internal/gui/style"
 	"click-guardian/internal/logger"
@@ -97,12 +95,8 @@ func newRow(e logger.Entry) fyne.CanvasObject {
 	stamp := canvas.NewText(e.Time.Format("15:04:05"), style.Muted)
 	stamp.TextSize = 12
 
-	text := widget.NewLabel(e.Text)
-	text.SizeName = theme.SizeNameCaptionText
-	text.Wrapping = fyne.TextWrapWord
-
 	left := container.New(rowMarks{}, dot, stamp)
-	return container.NewBorder(nil, nil, left, nil, container.NewThemeOverride(text, style.Compact{}))
+	return container.NewBorder(nil, nil, left, nil, NewParagraph(e.Text, style.Text))
 }
 
 // rowMarks places the dot and time level with the first line of text.

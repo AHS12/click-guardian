@@ -97,3 +97,24 @@ func TestActionButtonTextIsCentred(t *testing.T) {
 		t.Errorf("%d pixels above the letters and %d below", top, below)
 	}
 }
+
+func TestWrapText(t *testing.T) {
+	fits := func(s string) bool { return len([]rune(s)) <= 10 }
+	for text, want := range map[string]string{
+		"":                      "",
+		"short":                 "short",
+		"one two three four":    "one two|three four",
+		"abcdefghijklmno pq":    "abcdefghij|klmno pq",
+		"a abcdefghijklmnopqrs": "a|abcdefghij|klmnopqrs",
+		"ααααααααααα":           "αααααααααα|α",
+	} {
+		if got := strings.Join(wrapText(text, fits), "|"); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+	for _, l := range wrapText("abc de", func(string) bool { return false }) { // no room at all
+		if len(l) != 1 {
+			t.Errorf("got line %q", l)
+		}
+	}
+}
