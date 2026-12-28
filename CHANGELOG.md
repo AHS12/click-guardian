@@ -9,6 +9,7 @@ What's new in each version.
 - Much less memory while it stays in the tray: about 4 MB, as the window ends when you close it.
 - Protection comes back by itself if the app crashes, when "Start with Windows" is on.
 - Start and stop protection from the tray menu.
+- On Windows, clicking between windows no longer sometimes needs a second click.
 - A setup program for Windows that needs no administrator, beside the MSI and the zip.
 
 ## 1.0.5 and earlier

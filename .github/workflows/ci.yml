@@ -44,6 +44,11 @@ jobs:
         run: bash scripts/check-version.sh
       - run: go vet ./...
       - run: go test ./...
+      - name: Test the Windows filter with the real mouse
+        if: runner.os == 'Windows'
+        env:
+          CLICK_GUARDIAN_REAL_MOUSE: "1"
+        run: go test -v -run TestWindowsRealMouse ./internal/hooks
 
   windows:
     needs: test

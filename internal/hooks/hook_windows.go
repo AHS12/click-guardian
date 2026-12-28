@@ -57,6 +57,8 @@ const (
 	MOUSEEVENTF_MIDDLEUP   = 0x0040
 	MOUSEEVENTF_XDOWN      = 0x0080
 	MOUSEEVENTF_XUP        = 0x0100
+
+	ownEvent = 0x4347 // marks the releases that drag fix sends
 )
 
 type POINT struct {
@@ -104,10 +106,8 @@ type WindowsHook struct {
 	pings    atomic.Uint32
 	pongs    atomic.Uint32
 
-	// Track last DOWN and UP event times
 	lastDownTime    map[uintptr]time.Time // Track last DOWN event time
-	lastDownBlocked map[uintptr]bool      // Track if last DOWN was blocked
-	lastUpTime      map[uintptr]time.Time // Track last UP event time
+	lastDownBlocked map[string]bool       // By button name: its last DOWN was blocked, and its UP hasn't come yet
 
 	// Protected buttons configuration
 	protectedButtons map[string]bool
@@ -311,7 +311,7 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 		interval := now.Sub(lastDown)
 		if !lastDown.IsZero() && interval < globalHook.getEffectiveDelay(wParam) {
 			// Always block rapid successive DOWN events (hardware bounce or double-click)
-			globalHook.lastDownBlocked[wParam] = true
+			globalHook.lastDownBlocked[buttonName] = true
 			globalHook.lastDownTime[wParam] = now
 			globalHook.blockedCount++
 			globalHook.sendLog(fmt.Sprintf("🛑 STRICT BLOCK: %s hardware bounce/double-click (%.0fms after previous DOWN, delay: %.0fms) - Total blocked: %d",
@@ -319,7 +319,7 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 			return 1
 		}
 		globalHook.lastDownTime[wParam] = now
-		globalHook.lastDownBlocked[wParam] = false
+		globalHook.lastDownBlocked[buttonName] = false
 
 		// Enhance strictness of double-click blocking logic
 		if globalHook.buttonPressed[wParam] {
@@ -331,6 +331,7 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 				globalHook.sendLog(fmt.Sprintf("🚫 STRICT BLOCK: %s button hardware bounce (%.0fms since press, delay: %.0fms) - Total blocked: %d",
 					buttonName, float64(timeSincePress.Nanoseconds())/1000000,
 					float64(effectiveDelay.Nanoseconds())/1000000, globalHook.blockedCount))
+				globalHook.lastDownBlocked[buttonName] = true
 				return 1 // Block the bounce
 			}
 		}
@@ -344,6 +345,7 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 			globalHook.sendLog(fmt.Sprintf("🚫 STRICT BLOCK: %s button rapid double-click (%.0fms after complete click, delay: %.0fms) - Total blocked: %d",
 				buttonName, float64(now.Sub(globalHook.lastCompleteClick).Nanoseconds())/1000000,
 				float64(effectiveDelay.Nanoseconds())/1000000, globalHook.blockedCount))
+			globalHook.lastDownBlocked[buttonName] = true
 			return 1 // Block the rapid click
 		}
 
@@ -410,6 +412,21 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 		}
 
 		now := time.Now()
+		lastDown := globalHook.buttonPressTime[downEvent]
+		holdDuration := now.Sub(lastDown)
+
+		// Block an UP only when its DOWN was blocked. Any other UP has to pass, even without
+		// a DOWN: Windows hides the DOWN from us while an administrator's window is in front.
+		// Without its UP, Windows takes the button for still pressed and the next click is
+		// lost. An UP too many does little harm, so when in doubt it passes.
+		isOwn := isInjected && mouseStruct.DwExtraInfo == ownEvent
+		if globalHook.lastDownBlocked[buttonName] && !globalHook.buttonPressed[downEvent] && !isOwn {
+			globalHook.lastDownBlocked[buttonName] = false
+			if now.Sub(globalHook.lastDownTime[downEvent]) < time.Second {
+				globalHook.sendLog(fmt.Sprintf("🛑 STRICT BLOCK: %s button release of a blocked press", buttonName))
+				return 1
+			}
+		}
 
 		// Drag Fix: Delay UP event to check for bounce
 		if !isInjected && globalHook.dragFixEnabled && isProtected {
@@ -456,22 +473,11 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 			}
 		}
 
-		lastDown := globalHook.buttonPressTime[downEvent]
-		lastUp := globalHook.lastUpTime[wParam]
-		upInterval := now.Sub(lastUp)
-		holdDuration := now.Sub(lastDown)
-
-		// Block UP events that occur too quickly after a DOWN event
-		if !globalHook.buttonPressed[downEvent] || (!lastUp.IsZero() && upInterval < globalHook.getEffectiveDelay(downEvent)) {
-			globalHook.sendLog(fmt.Sprintf("🛑 STRICT BLOCK: %s spurious UP (%.0fms after previous UP)", buttonName, float64(upInterval.Nanoseconds())/1000000))
-			return 1
-		}
-		globalHook.lastUpTime[wParam] = now
+		globalHook.lastCompleteClick = now
+		globalHook.lastClickButton = downEvent
 
 		// Only process if we have a corresponding button press
 		if globalHook.buttonPressed[downEvent] {
-			globalHook.lastCompleteClick = now
-			globalHook.lastClickButton = downEvent
 			globalHook.buttonPressed[downEvent] = false
 
 			// Analyze click pattern for faulty hardware detection
@@ -587,18 +593,14 @@ func (w *WindowsHook) injectUp(button uintptr) {
 	}
 
 	if flags != 0 {
-		procMouseEvent.Call(flags, 0, 0, 0, 0)
+		procMouseEvent.Call(flags, 0, 0, 0, ownEvent)
 	}
 }
 
-func (w *WindowsHook) Start(delay time.Duration, logChan chan string) error {
-	if w.isRunning {
-		return fmt.Errorf("hook is already running")
-	}
-
+// reset forgets every earlier click.
+func (w *WindowsHook) reset(delay time.Duration, logChan chan string) {
 	w.delay = delay
 	w.logChannel = logChan
-	w.isRunning = true
 	w.buttonPressed = make(map[uintptr]bool)
 	w.buttonPressTime = make(map[uintptr]time.Time)
 	w.dragDetected = make(map[uintptr]bool)
@@ -606,9 +608,17 @@ func (w *WindowsHook) Start(delay time.Duration, logChan chan string) error {
 	w.adaptiveDelay = make(map[uintptr]time.Duration)
 	w.shortClickCount = make(map[uintptr]int)
 	w.lastDownTime = make(map[uintptr]time.Time)
-	w.lastDownBlocked = make(map[uintptr]bool)
-	w.lastUpTime = make(map[uintptr]time.Time)
+	w.lastDownBlocked = make(map[string]bool)
 	w.pendingUpTimes = make(map[uintptr]time.Time)
+}
+
+func (w *WindowsHook) Start(delay time.Duration, logChan chan string) error {
+	if w.isRunning {
+		return fmt.Errorf("hook is already running")
+	}
+
+	w.reset(delay, logChan)
+	w.isRunning = true
 
 	// Initialize protected buttons if not already set
 	if w.protectedButtons == nil {
