@@ -480,7 +480,7 @@ func (app *App) showWindow() {
 }
 
 func (app *App) setupTray() {
-	systray.SetIcon(icon.Tray)
+	systray.SetTemplateIcon(icon.Tray, icon.Tray) // the same as SetIcon, but for macOS
 	// A left click opens the window, a right click opens the menu
 	systray.SetOnTapped(func() { go app.do(app.showWindow) })
 

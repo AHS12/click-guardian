@@ -45,6 +45,7 @@ jobs:
           go mod edit -replace "$module=$RUNNER_TEMP/glfw" "$RUNNER_TEMP/software.mod"
           app="$RUNNER_TEMP/Click Guardian.app"
           cp -R "dist/darwin/Click Guardian.app" "$app"
+          rm "$app/Contents/MacOS/click-guardian" # Go does not overwrite a universal program
           go build -modfile "$RUNNER_TEMP/software.mod" -o "$app/Contents/MacOS/click-guardian" ./cmd/click-guardian
           codesign --force --sign - "$app"
           open --stderr "$PWD/out/app.log" "$app"

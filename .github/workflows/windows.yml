@@ -98,6 +98,23 @@ jobs:
           Get-Content "$env:LOCALAPPDATA\ClickGuardian\progress.json"
           if (-not (Get-Process click-guardian-background -ErrorAction SilentlyContinue)) { throw 'The background program is not running' }
 
+      - name: Update it the way the app does
+        if: matrix.kind == 'setup'
+        shell: pwsh
+        run: |
+          $before = (Get-Process click-guardian-background).Id
+          # Without -Wait, which would also wait for the app that opens again
+          $p = Start-Process (Get-Item dist/*-setup.exe).FullName -ArgumentList "/S /UPDATE /PROTECT /D=$env:FOLDER" -PassThru
+          if (-not $p.WaitForExit(60000)) { throw 'The installer did not finish' }
+          if ($p.ExitCode -ne 0) { throw "The installer failed: $($p.ExitCode)" }
+          foreach ($second in 1..30) {
+            Start-Sleep 1
+            $after = (Get-Process click-guardian-background -ErrorAction SilentlyContinue).Id
+            $progress = Get-Content "$env:LOCALAPPDATA\ClickGuardian\progress.json" -ErrorAction SilentlyContinue | ConvertFrom-Json
+            if ($after -and $after -ne $before -and $progress.protecting) { "Updated: process $before became $after, protection is on"; exit 0 }
+          }
+          throw 'The app did not come back with protection on'
+
       - name: Uninstall
         shell: pwsh
         run: |

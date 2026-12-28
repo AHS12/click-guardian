@@ -57,7 +57,9 @@ each, and how the system starts protection again after a crash (`internal/superv
   The macOS code uses cgo and compiles only on a Mac, so CI is what checks it.
 - **The version** is in `build/build.conf`, and builds take it from there. Don't write it
   anywhere else but the changelog.
-- **Privacy.** The app makes no network connections. Don't add any without asking.
+- **Privacy.** The app goes online only when someone presses the update button on the About
+  page (`internal/update`, used only by the window). Don't add any other connection without
+  asking.
 
 ## Style
 

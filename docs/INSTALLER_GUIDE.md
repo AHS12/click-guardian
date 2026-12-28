@@ -12,6 +12,9 @@
 
 - **Updating:** installing a newer version replaces the old one. The MSI has the same
   upgrade code as version 1, so it replaces that too. Never change that code.
+- **From the app:** the About page runs the setup program with `/S /UPDATE`, and `/PROTECT` if
+  protection is on. It then opens the app again. The app updates itself only if
+  `uninstall.exe` is beside it, and only from a release whose tag is newer.
 - **Both at once:** the setup program finds an installed MSI and offers to remove it first.
 - **Settings** are kept when updating and when uninstalling.
 - **Uninstalling** also removes the scheduled task that starts the app.

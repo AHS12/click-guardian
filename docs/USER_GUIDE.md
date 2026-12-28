@@ -143,6 +143,17 @@ While Click Guardian is legitimate accessibility software, its technical methods
 
 ---
 
+## Updates
+
+Open **About** (the *i* icon) and press **Check for Updates**. This is the only time Click
+Guardian goes online.
+
+- **Windows, installed with the setup program:** press **Update Now**. The app closes, updates
+  and opens again, with protection as it was.
+- **Everything else:** the button opens the download page.
+
+---
+
 ## Need Help?
 
 If you have questions or issues, please open an issue on GitHub!

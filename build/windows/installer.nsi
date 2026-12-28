@@ -40,7 +40,24 @@ VIAddVersionKey "LegalCopyright" "Azizul Hakim"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Var update ; the app is updating itself, and wants to be opened again
+Var options ; whether protection was on
+
 Function .onInit
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $update 1
+    StrCpy $options "--stopped"
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/PROTECT" $1
+  ${IfNot} ${Errors}
+    StrCpy $options "--auto-protect"
+  ${EndIf}
+  ClearErrors
+
   ; The MSI installs for the whole computer, in another folder. Side by side the two
   ; would share settings and get in each other's way.
   System::Call 'msi::MsiEnumRelatedProductsW(w "${MSI_UPGRADE_CODE}", i 0, i 0, w .r1) i .r0'
@@ -60,6 +77,12 @@ Function .onInit
       MessageBox MB_OK|MB_ICONSTOP "The installed version could not be removed. Remove it in Windows Settings, then run Setup again."
       Abort
     ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function .onInstFailed
+  ${If} $update == 1
+    Exec '"$INSTDIR\click-guardian.exe" $options'
   ${EndIf}
 FunctionEnd
 
@@ -102,6 +125,9 @@ Section
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
+  ${If} $update == 1
+    Exec '"$INSTDIR\click-guardian.exe" $options'
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

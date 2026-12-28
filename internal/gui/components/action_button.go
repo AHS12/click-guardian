@@ -23,8 +23,9 @@ const (
 type ActionIcon struct{ res fyne.Resource }
 
 var (
-	IconStart = actionIcon("start", "#f1f3f5", "M3.2 1.6 L10.6 6 L3.2 10.4 Z")
-	IconStop  = actionIcon("stop", "#e08a84", "M2.2 2.2 H9.8 V9.8 H2.2 Z")
+	IconStart  = actionIcon("start", "#f1f3f5", "M3.2 1.6 L10.6 6 L3.2 10.4 Z")
+	IconUpdate = actionIcon("update", "#f1f3f5", "M5 2 H7 V6 H9.4 L6 9.8 L2.6 6 H5 Z")
+	IconStop   = actionIcon("stop", "#e08a84", "M2.2 2.2 H9.8 V9.8 H2.2 Z")
 )
 
 // actionIcon draws a filled shape with rounded corners, 12 by 12.

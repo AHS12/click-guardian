@@ -22,6 +22,7 @@ import (
 	"click-guardian/internal/gui/style"
 	"click-guardian/internal/ipc"
 	"click-guardian/internal/logger"
+	"click-guardian/internal/update"
 	"click-guardian/internal/version"
 )
 
@@ -92,6 +93,7 @@ func (app *Application) Run() {
 	app.show(app.state)
 
 	go app.receive()
+	go update.Clean()
 	go func() {
 		for range time.Tick(windowCheck) {
 			fyne.Do(app.checkWindow)
@@ -224,7 +226,10 @@ func (app *Application) windowSize() fyne.Size {
 // showAbout slides in the about page.
 func (app *Application) showAbout() {
 	if app.about == nil {
-		app.about = app.pages.NewPanel("About", panels.About())
+		app.about = app.pages.NewPanel("About", panels.About(panels.AboutCallbacks{
+			Protecting: func() bool { return app.state.Status == ipc.Active },
+			Quit:       app.quit,
+		}))
 	}
 	app.pages.Open(app.about)
 }

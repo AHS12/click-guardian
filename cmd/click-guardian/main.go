@@ -18,13 +18,15 @@ import (
 )
 
 func main() {
-	minimized, protect := false, false
+	minimized, protect, stopped := false, false, false
 	for i := 1; i < len(os.Args); i++ {
 		switch os.Args[i] {
 		case "--minimized":
 			minimized = true
 		case "--auto-protect":
 			protect = true
+		case "--stopped": // after an update, if protection was off
+			stopped = true
 		case "--data-dir":
 			if i++; i < len(os.Args) {
 				config.Dir, _ = filepath.Abs(os.Args[i])
@@ -48,6 +50,8 @@ func main() {
 	}
 	if minimized || protect {
 		link.Send(ipc.ToBackground{Command: ipc.Start})
+	} else if stopped {
+		link.Send(ipc.ToBackground{Command: ipc.Stop})
 	}
 	if minimized { // version 1's startup entry: no window, only the protection
 		for timeout := time.After(3 * time.Second); state.Status == ipc.Stopped; {

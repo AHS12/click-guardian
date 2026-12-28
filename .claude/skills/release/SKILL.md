@@ -13,7 +13,7 @@ Ask before each push, merge and publish.
 2. **Changelog.** Add the version to the top of `CHANGELOG.md`, as `## 2.1.0` and a list of
    what people will notice, in plain words. Read the commits since the last tag, and check
    each claim against the code. Then run `bash scripts/check-version.sh`.
-3. **Screenshots.** If the window changed, replace `image.png` and `image1.png`, which the
+3. **Screenshots.** If the window changed, replace `image.png`, `image1.png` and `image2.png`, which the
    README shows.
 4. **Check.** Run `make test`, and `make release` for this system's installers.
 5. **Pull request.** Open one into `main`. CI builds every package, installs it on a clean
