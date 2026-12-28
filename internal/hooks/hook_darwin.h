@@ -1,3 +1,5 @@
+#pragma once
+
 #include <CoreGraphics/CoreGraphics.h>
 #include <stdbool.h>
 
