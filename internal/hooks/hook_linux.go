@@ -27,8 +27,9 @@ import (
 const (
 	evSyn, evKey, evRel, evMsc = 0x00, 0x01, 0x02, 0x04
 
-	relX, relY, absX = 0x00, 0x01, 0x00
-	btnLeft          = 0x110
+	relX, relY, absX    = 0x00, 0x01, 0x00
+	relWheel, relWheel2 = 0x08, 0x0b // in steps, and in parts of a step on newer systems
+	btnLeft             = 0x110
 
 	eviocgrab = 0x40044590
 	eviocgkey = 0x80604518 // the buttons held down, 96 bytes
@@ -66,10 +67,11 @@ type linuxHook struct {
 }
 
 type linuxMouse struct {
-	path string
-	info mouseInfo
-	in   *os.File
-	fd   int
+	path  string
+	info  mouseInfo
+	in    *os.File
+	fd    int
+	wheel *wheelFilter
 
 	writing sync.Mutex
 	out     *os.File
@@ -151,6 +153,7 @@ func (h *linuxHook) scan() error {
 			failed = err
 			continue
 		}
+		m.wheel = newWheelFilter(h.scroll, h.f.log)
 		h.mice[path] = m
 		h.ended.Add(1)
 		go h.run(m)
@@ -198,6 +201,7 @@ func (h *linuxHook) run(m *linuxMouse) {
 	const size = 24
 	buf := make([]byte, 64*size)
 	out := make([]byte, 0, len(buf))
+	frame := make([]inputEvent, 0, 64)
 	for {
 		n, err := m.in.Read(buf)
 		if err != nil {
@@ -205,16 +209,47 @@ func (h *linuxHook) run(m *linuxMouse) {
 		}
 		out = out[:0]
 		events := buf[:n-n%size]
+		frame = frame[:0]
 		for i := 0; i < len(events); i += size {
-			raw := events[i : i+size]
 			var e inputEvent
-			binary.Decode(raw, binary.NativeEndian, &e)
-			if h.passes(m, e) {
-				out = append(out, raw...)
+			binary.Decode(events[i:i+size], binary.NativeEndian, &e)
+			frame = append(frame, e)
+			if e.Type != evSyn && i+size < len(events) {
+				continue
 			}
+			// These events happened together
+			scroll := wheelPasses(m.wheel, frame)
+			first := i + size - len(frame)*size
+			for j, e := range frame {
+				isWheel := e.Type == evRel && (e.Code == relWheel || e.Code == relWheel2)
+				if isWheel && !scroll || !h.passes(m, e) {
+					continue
+				}
+				out = append(out, events[first+j*size:first+(j+1)*size]...)
+			}
+			frame = frame[:0]
 		}
 		m.write(out)
 	}
+}
+
+// wheelPasses reports whether the scroll in a frame may pass, if it has one. Newer systems
+// report each step twice, in both units, and both have to share one fate.
+func wheelPasses(w *wheelFilter, frame []inputEvent) bool {
+	turned := int32(0)
+	var at time.Duration
+	for _, e := range frame {
+		if e.Type != evRel || e.Value == 0 {
+			continue
+		}
+		if e.Code == relWheel2 && e.Value%wheelStep != 0 {
+			return true
+		}
+		if e.Code == relWheel || e.Code == relWheel2 {
+			turned, at = e.Value, time.Duration(e.Time.Nano())
+		}
+	}
+	return turned == 0 || w.pass(turned > 0, at)
 }
 
 func (h *linuxHook) passes(m *linuxMouse, e inputEvent) bool {

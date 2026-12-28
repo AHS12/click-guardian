@@ -9,6 +9,7 @@ type filtered struct {
 	protected map[string]bool
 	dragFix   bool
 	threshold time.Duration
+	scroll    time.Duration // the wheel's delay, or 0
 	f         *filter
 	running   bool
 }
@@ -24,6 +25,10 @@ func (h *filtered) SetProtectedButtons(buttons []string) {
 // only Windows keeps apart.
 func (h *filtered) SetDragFix(enabled bool, thresholdMs, _ int) {
 	h.dragFix, h.threshold = enabled, time.Duration(thresholdMs)*time.Millisecond
+}
+
+func (h *filtered) SetScrollDelay(delayMs int) {
+	h.scroll = time.Duration(delayMs) * time.Millisecond
 }
 
 func (h *filtered) newFilter(delay time.Duration, logChan chan string) {

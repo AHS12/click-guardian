@@ -17,18 +17,27 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef ev
 	if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == sentByUs) {
 		return event;
 	}
+	if (type == kCGEventScrollWheel) {
+		// Touchpads scroll continuously, and turning sideways gives 0 here
+		int64_t turned = CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1);
+		bool touchpad = CGEventGetIntegerValueField(event, kCGScrollWheelEventIsContinuous) != 0;
+		return touchpad || turned == 0 || goWheelEvent(turned > 0) ? event : NULL;
+	}
 	bool down = type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown || type == kCGEventOtherMouseDown;
 	int button = (int)CGEventGetIntegerValueField(event, kCGMouseEventButtonNumber);
 	return goMouseEvent(button, down) ? event : NULL;
 }
 
-int cgTapStart(void) {
+int cgTapStart(bool wheel) {
 	if (!AXIsProcessTrusted()) {
 		return cgTapNoPermission;
 	}
 	CGEventMask mask = CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp) |
 		CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventRightMouseUp) |
 		CGEventMaskBit(kCGEventOtherMouseDown) | CGEventMaskBit(kCGEventOtherMouseUp);
+	if (wheel) {
+		mask |= CGEventMaskBit(kCGEventScrollWheel);
+	}
 	tap = CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, onEvent, NULL);
 	if (tap == NULL) {
 		return cgTapFailed;

@@ -23,6 +23,8 @@ type SettingsCallbacks struct {
 	OnDragFixChanged          func(bool)
 	OnDragFixThresholdChanged func(int)
 	OnPauseDurationChanged    func(int)
+	OnScrollFixChanged        func(bool)
+	OnScrollDelayChanged      func(int)
 }
 
 // Settings builds the settings page. The hook reads its settings when protection starts,
@@ -40,6 +42,7 @@ func Settings(cfg *config.Config, buttons []hooks.MouseButton, autoStart, active
 			components.NewNote("Stop protection to change the settings below.")))
 	}
 	page.Add(components.NewCard(protectedButtons(cfg, buttons, active, cb.OnProtectedButtonsChanged)))
+	page.Add(components.NewCard(scrollWheel(cfg, active, cb)))
 	page.Add(components.NewCard(dragFix(cfg, active, cb)))
 	return page
 }
@@ -85,6 +88,34 @@ func protectedButtons(cfg *config.Config, available []hooks.MouseButton, locked 
 		box.Add(toggles[i])
 	}
 	return box
+}
+
+func scrollWheel(cfg *config.Config, locked bool, cb SettingsCallbacks) fyne.CanvasObject {
+	delay, delayRow := components.NewValueSlider("Scroll delay", 20, 500, 10, float64(cfg.ScrollDelayMs),
+		func(v float64) string { return fmt.Sprintf("%.0f ms", v) },
+		func(v float64) { cb.OnScrollDelayChanged(int(v)) })
+	enable := func(on bool) {
+		if on {
+			delay.Enable()
+		} else {
+			delay.Disable()
+		}
+	}
+	enable(cfg.ScrollFix && !locked)
+
+	toggle := components.NewToggle("Block scroll jumps", cfg.ScrollFix, func(on bool) {
+		enable(on)
+		cb.OnScrollFixChanged(on)
+	})
+	if locked {
+		toggle.Disable()
+	}
+	return container.NewVBox(
+		components.NewHeading("Scroll wheel"),
+		toggle,
+		components.NewNote("For a worn wheel that jumps the wrong way while you scroll. Raise the delay if some jumps still get through."),
+		delayRow,
+	)
 }
 
 func dragFix(cfg *config.Config, locked bool, cb SettingsCallbacks) fyne.CanvasObject {

@@ -267,6 +267,14 @@ func (app *Application) newSettings() *components.Panel {
 			app.config.PauseDuration = val
 			app.saveConfig()
 		},
+		OnScrollFixChanged: func(val bool) {
+			app.config.ScrollFix = val
+			app.saveConfig()
+		},
+		OnScrollDelayChanged: func(val int) {
+			app.config.ScrollDelayMs = val
+			app.saveConfig()
+		},
 	}))
 }
 

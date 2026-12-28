@@ -46,6 +46,7 @@ const (
 	WM_MBUTTONUP              = 0x0208
 	WM_XBUTTONDOWN            = 0x020B
 	WM_XBUTTONUP              = 0x020C
+	WM_MOUSEWHEEL             = 0x020A
 	WM_QUIT                   = 0x0012
 	wmPing                    = 0x8000 + 1 // WM_APP + 1: asks the hook's thread to answer
 
@@ -117,6 +118,11 @@ type WindowsHook struct {
 	dragFixThreshold time.Duration
 	pendingUpTimes   map[uintptr]time.Time
 	mu               sync.Mutex
+
+	// Scroll wheel
+	scrollDelay time.Duration
+	wheel       *wheelFilter
+	started     time.Time
 
 	// Pause hook logic
 	pauseUntil    time.Time
@@ -499,6 +505,12 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 			globalHook.dragDetected[downEvent] = false
 		}
 
+	case WM_MOUSEWHEEL:
+		turned := int16(mouseStruct.MouseData >> 16)
+		if turned != 0 && turned%wheelStep == 0 && !globalHook.wheel.pass(turned > 0, time.Since(globalHook.started)) {
+			return 1
+		}
+
 	case WM_MOUSEMOVE:
 		// Check if any button is currently pressed and mark as drag (but don't spam logs)
 		if globalHook.buttonPressed[WM_LBUTTONDOWN] && globalHook.protectedButtons["left"] && !globalHook.dragDetected[WM_LBUTTONDOWN] {
@@ -581,6 +593,10 @@ func (w *WindowsHook) SetDragFix(enabled bool, threshold int, pauseDuration int)
 	}
 }
 
+func (w *WindowsHook) SetScrollDelay(delayMs int) {
+	w.scrollDelay = time.Duration(delayMs) * time.Millisecond
+}
+
 func (w *WindowsHook) injectUp(button uintptr) {
 	var flags uintptr
 	switch button {
@@ -597,7 +613,7 @@ func (w *WindowsHook) injectUp(button uintptr) {
 	}
 }
 
-// reset forgets every earlier click.
+// reset forgets every earlier click and scroll.
 func (w *WindowsHook) reset(delay time.Duration, logChan chan string) {
 	w.delay = delay
 	w.logChannel = logChan
@@ -610,6 +626,8 @@ func (w *WindowsHook) reset(delay time.Duration, logChan chan string) {
 	w.lastDownTime = make(map[uintptr]time.Time)
 	w.lastDownBlocked = make(map[string]bool)
 	w.pendingUpTimes = make(map[uintptr]time.Time)
+	w.wheel = newWheelFilter(w.scrollDelay, w.sendLog)
+	w.started = time.Now()
 }
 
 func (w *WindowsHook) Start(delay time.Duration, logChan chan string) error {

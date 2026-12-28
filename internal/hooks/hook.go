@@ -19,6 +19,7 @@ type MouseHook interface {
 	// These take effect the next time the hook starts.
 	SetProtectedButtons(buttons []string)
 	SetDragFix(enabled bool, thresholdMs, pauseSeconds int)
+	SetScrollDelay(delayMs int) // 0 lets every scroll pass
 	// Alive reports whether the hook still responds within the timeout.
 	Alive(timeout time.Duration) bool
 }

@@ -10,6 +10,7 @@ What's new in each version.
 - Protection comes back by itself if the app crashes, when "Start with Windows" is on.
 - Start and stop protection from the tray menu.
 - On Windows, clicking between windows no longer sometimes needs a second click.
+- For worn scroll wheels: Settings can block jumps in the wrong direction while you scroll.
 - A setup program for Windows that needs no administrator, beside the MSI and the zip.
 
 ## 1.0.5 and earlier

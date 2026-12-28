@@ -15,6 +15,8 @@ A mistake here can leave someone unable to click, so make small changes and test
 | macOS | `hook_darwin.go`, `hook_darwin.c` | `filter.go` |
 | Linux | `hook_linux.go`, `ioctl_linux.go` | `filter.go` |
 
+The scroll wheel has one rule for all three systems, in `wheel.go`.
+
 All are in `internal/hooks`. The Windows rules differ from `filter.go` on purpose. Don't
 merge them or copy a rule across unless the task asks for it, and say which systems a change
 affects.

@@ -61,6 +61,14 @@ Select which mouse buttons you want to protect from accidental double-clicks. Yo
   - *Problem:* A faulty mouse switch might momentarily "release" while you are dragging a file.
   - *Solution:* This feature ignores that momentary release if you re-click immediately.
 
+**Scroll Wheel:**
+- **Block Scroll Jumps:** Turns on protection against a worn wheel that jumps the wrong way while you scroll. It is off at first.
+- **Scroll Delay:** How soon after a scroll a step in the other direction is blocked.
+  - Raise it if some jumps still get through.
+  - Lower it if scrolling feels late when you change direction.
+  - Blocked scrolls appear in the activity log, but not in the counter.
+  - Touchpads, sideways scrolling and very smooth wheels are left alone.
+
 **High Privilege Pause:**
 - **High Privilege Pause Duration:** Sets how long protection is paused after interacting with an Admin window.
   - *Problem:* Windows security can block the app on "Administrator" programs (e.g., Task Manager), causing stuck drags.

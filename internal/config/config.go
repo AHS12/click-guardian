@@ -20,6 +20,8 @@ type Config struct {
 	DragFix          bool     `json:"drag_fix"`
 	DragFixThreshold int      `json:"drag_fix_threshold"`
 	PauseDuration    int      `json:"pause_duration"` // Pause duration in seconds (1-5)
+	ScrollFix        bool     `json:"scroll_fix"`
+	ScrollDelayMs    int      `json:"scroll_delay_ms"`
 }
 
 // DefaultConfig returns a configuration with default values
@@ -35,6 +37,8 @@ func DefaultConfig() *Config {
 		DragFix:          false,
 		DragFixThreshold: 50,
 		PauseDuration:    3,
+		ScrollFix:        false,
+		ScrollDelayMs:    100,
 	}
 }
 
@@ -137,6 +141,9 @@ func (config *Config) Normalize() {
 	}
 	if config.PauseDuration < 1 || config.PauseDuration > 5 {
 		config.PauseDuration = DefaultConfig().PauseDuration
+	}
+	if config.ScrollDelayMs < 20 || config.ScrollDelayMs > 500 {
+		config.ScrollDelayMs = DefaultConfig().ScrollDelayMs
 	}
 }
 

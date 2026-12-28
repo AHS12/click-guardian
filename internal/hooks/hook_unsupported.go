@@ -20,4 +20,5 @@ func (unsupportedHook) ResetBlockedCount()           {}
 func (unsupportedHook) IsSupported() bool            { return false }
 func (unsupportedHook) SetProtectedButtons([]string) {}
 func (unsupportedHook) SetDragFix(bool, int, int)    {}
+func (unsupportedHook) SetScrollDelay(int)           {}
 func (unsupportedHook) Alive(time.Duration) bool     { return true }

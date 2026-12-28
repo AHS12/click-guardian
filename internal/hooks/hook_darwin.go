@@ -22,7 +22,8 @@ import (
 var (
 	darwinButtons = map[C.int]string{0: "left", 1: "right", 2: "middle", 3: "xbutton1", 4: "xbutton2"}
 
-	tapFilter atomic.Pointer[filter] // for goMouseEvent, which macOS calls
+	tapFilter atomic.Pointer[filter]      // for goMouseEvent, which macOS calls
+	tapWheel  atomic.Pointer[wheelFilter] // for goWheelEvent
 	started   = time.Now()
 )
 
@@ -42,6 +43,8 @@ func (h *darwinHook) Start(delay time.Duration, logChan chan string) error {
 	}
 	h.newFilter(delay, logChan)
 	tapFilter.Store(h.f)
+	wheel := newWheelFilter(h.scroll, h.f.log)
+	tapWheel.Store(wheel)
 
 	result := make(chan C.int)
 	h.done = make(chan struct{})
@@ -49,7 +52,7 @@ func (h *darwinHook) Start(delay time.Duration, logChan chan string) error {
 		runtime.LockOSThread() // the tap belongs to this thread
 		defer runtime.UnlockOSThread()
 		defer close(h.done)
-		r := C.cgTapStart()
+		r := C.cgTapStart(C.bool(wheel != nil))
 		result <- r
 		if r == C.cgTapOK {
 			C.cgTapRun()
@@ -81,6 +84,13 @@ func (h *darwinHook) Stop() error {
 	<-h.done
 	h.f.log("🛑 Protection stopped")
 	return nil
+}
+
+// goWheelEvent reports whether one step of the wheel may pass.
+//
+//export goWheelEvent
+func goWheelEvent(up C.bool) C.bool {
+	return C.bool(tapWheel.Load().pass(bool(up), time.Since(started)))
 }
 
 // goMouseEvent reports whether a click may pass. The time is when the event got here:

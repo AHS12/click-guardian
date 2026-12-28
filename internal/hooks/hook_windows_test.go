@@ -93,6 +93,27 @@ func TestWindowsDragFixRelease(t *testing.T) {
 
 // TestWindowsRealMouse presses a button before the hook starts, so the hook sees only the
 // release, and then asks Windows whether the button is still down. It clicks for real.
+func TestWindowsWheel(t *testing.T) {
+	w := useTestHook(t)
+	wheel := func(turned int16) bool {
+		return passes(WM_MOUSEWHEEL, MSLLHOOKSTRUCT{MouseData: uint32(uint16(turned)) << 16})
+	}
+	expect(t, "down", wheel(-120), true)
+	expect(t, "up right after, while off", wheel(120), true)
+
+	w.SetScrollDelay(60)
+	w.reset(testDelay, make(chan string, 1000))
+	expect(t, "down", wheel(-120), true)
+	expect(t, "stray step up", wheel(120), false)
+	expect(t, "two steps down at once", wheel(-240), true)
+	expect(t, "a touchpad's small step up", wheel(30), true)
+	time.Sleep(80 * time.Millisecond)
+	expect(t, "up after a pause", wheel(120), true)
+	if w.GetBlockedCount() != 0 {
+		t.Error("counted a scroll as a double click")
+	}
+}
+
 func TestWindowsRealMouse(t *testing.T) {
 	if os.Getenv("CLICK_GUARDIAN_REAL_MOUSE") == "" {
 		t.Skip("set CLICK_GUARDIAN_REAL_MOUSE=1 to click with the real mouse")
@@ -109,6 +130,7 @@ func TestWindowsRealMouse(t *testing.T) {
 	}
 	w := newPlatformHook().(*WindowsHook)
 	w.SetProtectedButtons([]string{"middle"})
+	w.SetScrollDelay(500)
 	log := make(chan string, 1000)
 	if err := w.Start(testDelay, log); err != nil {
 		t.Fatal(err)
@@ -131,9 +153,22 @@ func TestWindowsRealMouse(t *testing.T) {
 	if w.GetBlockedCount() != 1 {
 		t.Errorf("blocked %d, want 1", w.GetBlockedCount())
 	}
+
+	const wheel = 0x0800 // MOUSEEVENTF_WHEEL
+	down1, up1 := int32(-wheelStep), uintptr(wheelStep)
+	procMouseEvent.Call(wheel, 0, 0, uintptr(uint32(down1)), 0)
+	procMouseEvent.Call(wheel, 0, 0, up1, 0)
+	time.Sleep(100 * time.Millisecond)
+	stray := 0
 	for len(log) > 0 {
 		if line := <-log; !strings.Contains(line, "drag") {
+			if strings.Contains(line, "wrong direction") {
+				stray++
+			}
 			t.Log(line)
 		}
+	}
+	if stray != 1 {
+		t.Errorf("blocked %d stray scrolls, want 1", stray)
 	}
 }

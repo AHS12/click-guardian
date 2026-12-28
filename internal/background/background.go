@@ -192,6 +192,11 @@ func (app *App) protect(asked bool) {
 	}
 	app.hook.SetProtectedButtons(app.config.ProtectedButtons)
 	app.hook.SetDragFix(app.config.DragFix, app.config.DragFixThreshold, app.config.PauseDuration)
+	scrollDelay := 0
+	if app.config.ScrollFix {
+		scrollDelay = app.config.ScrollDelayMs
+	}
+	app.hook.SetScrollDelay(scrollDelay)
 	err := app.hook.Start(time.Duration(app.config.DelayMs)*time.Millisecond, app.log.GetChannel())
 
 	now := time.Now()
