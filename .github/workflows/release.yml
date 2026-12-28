@@ -1,44 +1,71 @@
 name: Release
 
-# Publishing a GitHub release builds its tag, tests the packages and attaches them. Run it
-# again from Actions to replace them.
+# Publishing a GitHub release builds its tag, tests the packages and attaches them.
+# By hand from Actions: rebuilds the files of an existing release, for one system or all.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the release, for example v2.0.0"
+        required: true
+        type: string
+      platform:
+        description: "System to build for"
+        required: true
+        default: all
+        type: choice
+        options: [all, windows, macos, linux]
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name }}
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ env.TAG }}
     steps:
       - uses: actions/checkout@v4
-      - name: The tag has to match build/build.conf
+        with:
+          ref: ${{ env.TAG }}
+      - name: The release has to exist, and its tag has to match the version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(sed -n 's/^VERSION=//p' build/build.conf | tr -d '\r')"
-          if [ "${TAG#v}" != "$version" ]; then
-            echo "::error file=build/build.conf::The tag is $TAG, but VERSION is $version"
-            exit 1
-          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
+          bash scripts/check-version.sh "$TAG"
 
   windows:
     needs: check
+    if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'windows' }}
     uses: ./.github/workflows/windows.yml
+    with:
+      ref: ${{ needs.check.outputs.tag }}
   macos:
     needs: check
+    if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'macos' }}
     uses: ./.github/workflows/macos.yml
+    with:
+      ref: ${{ needs.check.outputs.tag }}
   linux:
     needs: check
+    if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'linux' }}
     uses: ./.github/workflows/linux.yml
+    with:
+      ref: ${{ needs.check.outputs.tag }}
 
+  # Only when every system that was asked for has passed
   attach:
     needs: [windows, macos, linux]
+    if: ${{ !failure() && !cancelled() && contains(needs.*.result, 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -49,5 +76,4 @@ jobs:
       - name: Attach the files to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" files/* --clobber --repo "$GITHUB_REPOSITORY"

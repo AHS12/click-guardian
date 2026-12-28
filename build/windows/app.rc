@@ -1,4 +1,4 @@
-// scripts\release.ps1 writes version.h for each program.
+// scripts\release.ps1 writes version.h for each program, and manifest.xml.
 #include "version.h"
 #define ICON_ID 1
 
@@ -39,4 +39,4 @@ BEGIN
 END
 
 // Application manifest for Windows
-1 24 "app-manifest.xml"
+1 24 "manifest.xml"

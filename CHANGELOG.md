@@ -1,0 +1,16 @@
+# Changelog
+
+What's new in each version.
+
+## 2.0.0
+
+- Now for Windows, macOS and Linux.
+- A new window: a new look, smooth animations, and Settings and About as pages of their own.
+- Much less memory while it stays in the tray: about 4 MB, as the window ends when you close it.
+- Protection comes back by itself if the app crashes, when "Start with Windows" is on.
+- Start and stop protection from the tray menu.
+- A setup program for Windows that needs no administrator, beside the MSI and the zip.
+
+## 1.0.5 and earlier
+
+See the [releases on GitHub](https://github.com/AHS12/click-guardian/releases).

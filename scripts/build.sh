@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p dist/dev
-go build -o dist/dev/click-guardian ./cmd/click-guardian
-go build -o dist/dev/click-guardian-background ./cmd/click-guardian-background
+flags="-X click-guardian/internal/version.Version=$(sed -n 's/^VERSION=//p' build/build.conf | tr -d '\r')-dev"
+go build -ldflags "$flags" -o dist/dev/click-guardian ./cmd/click-guardian
+go build -ldflags "$flags" -o dist/dev/click-guardian-background ./cmd/click-guardian-background
 ls -l dist/dev

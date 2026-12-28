@@ -2,8 +2,13 @@ name: CI
 
 # Every pull request: tests on each system first, then the packages, each installed and
 # started on a clean system.
+# A pull request that only changes documentation skips it all.
 on:
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "*.png"
   workflow_dispatch:
 
 permissions:
@@ -20,6 +25,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-15, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -33,6 +39,9 @@ jobs:
       - name: Check formatting
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l cmd internal pkg | tee /dev/stderr)"
+      - name: The changelog has to start with the app's version
+        if: runner.os == 'Linux'
+        run: bash scripts/check-version.sh
       - run: go vet ./...
       - run: go test ./...
 

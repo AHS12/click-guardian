@@ -5,6 +5,11 @@ name: Linux Build
 # The files, screenshots and logs are this run's artifacts.
 on:
   workflow_call:
+    inputs:
+      ref:
+        description: What to build, if not the commit that started this
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -14,8 +19,11 @@ jobs:
   build:
     # The oldest supported Ubuntu, so the programs run on every newer system too
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
@@ -40,6 +48,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
@@ -89,6 +99,7 @@ jobs:
         run: |
           ${{ matrix.install }}
           test -x /usr/bin/click-guardian-background
+          test -f /usr/share/applications/io.github.ahs12.click-guardian.desktop
           test -f /usr/lib/udev/rules.d/60-click-guardian.rules
           test -f /usr/share/icons/hicolor/256x256/apps/click-guardian.png
       - name: Start it and take a screenshot

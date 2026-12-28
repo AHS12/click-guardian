@@ -1,12 +1,13 @@
 # Making a release
 
-1. Set `VERSION` in `build/build.conf`. Everything else takes the version from there.
+1. Set `VERSION` in `build/build.conf`, which everything else uses, and add the version to
+   the top of `CHANGELOG.md`.
 2. Merge to `main`.
 3. Publish a GitHub release with the tag `vVERSION`, for example `v2.0.0`.
 
 `release.yml` then builds the packages, installs and starts each on a clean system, and
 attaches them to the release. If anything fails, nothing is attached; fix it and run the
-workflow again from Actions.
+workflow again from Actions, with the tag and the system to build for.
 
 | System | File |
 |---|---|

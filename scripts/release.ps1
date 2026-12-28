@@ -34,6 +34,7 @@ $env:CGO_ENABLED = '1'
 $flags = "-s -w -H=windowsgui -X click-guardian/internal/version.Version=$version -X click-guardian/internal/version.GitCommit=$commit -X 'click-guardian/internal/version.BuildTime=$(Get-Date -Format 'yyyy-MM-dd HH:mm')'"
 
 # Icon, version and manifest go into each program through a .syso file
+(Get-Content -Raw -Encoding utf8 build\windows\app-manifest.xml).Replace('@VERSION@', $version) | Set-Content -Encoding utf8 "$out\manifest.xml"
 foreach ($program in 'click-guardian', 'click-guardian-background') {
     $description = if ($program -eq 'click-guardian') { 'Click Guardian' } else { 'Click Guardian (background)' }
     $syso = "cmd/$program/resource_windows_amd64.syso"
@@ -50,7 +51,7 @@ foreach ($program in 'click-guardian', 'click-guardian-background') {
         Remove-Item $syso -ErrorAction SilentlyContinue
     }
 }
-Remove-Item "$out\version.h"
+Remove-Item "$out\version.h", "$out\manifest.xml"
 Copy-Item LICENSE.txt $files
 
 Compress-Archive -Path "$files\*" -DestinationPath "$out\click-guardian-v$version-windows-portable.zip"
