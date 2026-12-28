@@ -53,3 +53,29 @@ func (p *Pacer) run(wait func() bool, frame func()) {
 		frame()
 	}
 }
+
+// frameRate returns how many frames a second to try for on a screen, or 0 if the 60 that
+// Fyne draws are enough.
+func frameRate(screen int, wayland bool) int {
+	screen = min(screen, 240)
+	if wayland {
+		// Fyne draws only once the desktop has asked for the next frame, and looks for that
+		// 60 times a second. Looking twice for each frame doesn't miss one.
+		return 2 * max(screen, 60)
+	}
+	if screen <= 62 {
+		return 0
+	}
+	return screen
+}
+
+// pace returns when the next frame is due and how long to wait for it. A late frame isn't
+// made up for, and there is always some time left between frames for everything else.
+func pace(last, now time.Time, frame time.Duration) (next time.Time, wait time.Duration) {
+	next = last.Add(frame)
+	if wait = next.Sub(now); wait < frame/4 {
+		wait = frame / 4
+		next = now.Add(wait)
+	}
+	return next, wait
+}

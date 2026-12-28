@@ -131,8 +131,8 @@ See [Build](BUILD.md) for other systems and [Release](RELEASE_BUILD.md) for inst
 
 ## Updating Fyne
 
-On Windows, `internal/gui/smooth` draws the window at the screen's refresh rate instead of
-Fyne's fixed 60 frames a second. It calls three internal functions of Fyne's loop, so after
+`internal/gui/smooth` draws the window at the screen's refresh rate instead of Fyne's fixed
+60 frames a second. It calls three internal functions of Fyne's loop, so after
 updating Fyne, check that `internal/driver/glfw/loop.go` still works the same way, then start
 and stop protection and open Settings. If the build fails on one of those functions, it was
 renamed or removed.
