@@ -39,9 +39,9 @@
 
 - 🎯 **Strict Double-Click Blocking**: Ensures no double-clicks are allowed under any circumstances
 - ⚙️ **Customizable Delay**: Set delay from 5ms to 500ms (default: 50ms)
-- �️ **Drag Fix (Anti-Bounce)**: Prevents accidental drops by ignoring momentary release signals (bouncing) during drags
+- 🖱️ **Drag Fix (Anti-Bounce)**: Prevents accidental drops by ignoring momentary release signals (bouncing) during drags
 - ⏸️ **High Privilege Pause**: Automatically pauses protection when interacting with Admin/System windows to prevent stuck drags
-- �️ **Adaptive Protection**: Automatically increases delay when faulty mouse hardware is detected (never decreases below user setting)
+- 🧠 **Adaptive Protection**: Automatically increases delay when faulty mouse hardware is detected (never decreases below user setting)
 - 📊 **Real-time Logging**: Detailed logs for allowed and blocked clicks, including reasons and timestamps
 - 🖥️ **Modern GUI**: Clean and intuitive Fyne-based interface
 - 🚀 **Lightweight**: Minimal resource usage
