@@ -102,7 +102,7 @@ This application uses low-level mouse hooks that may be detected by anti-cheat s
 ### Recommendations for Gamers:
 
 1. **Stop Protection Before Gaming**: Always disable Click Guardian before launching multiplayer games
-2. **Exit Completely**: Use "Quit Application" from the system tray rather than just minimizing
+2. **Exit Completely**: Use "Quit Click Guardian" from the system tray rather than just minimizing
 3. **Test in Single Player**: If unsure, test with single-player games first
 4. **Create Gaming Profile**: Consider using Windows Task Scheduler to automatically stop the service during gaming hours
 

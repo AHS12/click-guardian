@@ -61,16 +61,16 @@ The adaptive system ensures maximum protection against problematic mice while ma
 
 ## Quick Start
 
-1. **Set Delay**: Enter your desired delay in milliseconds (5-500ms)
+1. **Set Delay**: Move the slider to your delay (5-500ms)
 2. **Start Protection**: Click "Start Protection" to begin monitoring clicks
 3. **Monitor Activity**: Watch the real-time log showing allowed/blocked clicks
 4. **Stop Protection**: Click "Stop Protection" when finished
 
 ### Auto-Start Features
 
-- **Start with Windows**: Enable "Start with Windows and auto-enable protection" to automatically launch when Windows boots
-- **Seamless Protection**: When enabled, the app starts minimized to system tray and automatically begins protection with your configured delay
-- **Perfect for Always-On Protection**: One checkbox for complete hands-off protection that starts automatically with Windows
+- **Start with Windows**: Turn this on in Settings (on macOS and Linux it is "Start when signing in")
+- **Hands-off protection**: Click Guardian then starts in the tray and protects with your delay
+- **Back after a crash**: The system starts it again, usually within a minute
 
 _Tip: Start with the default 50ms delay - it works well for most users._
 
@@ -122,7 +122,7 @@ This application uses low-level mouse hooks that may be detected by anti-cheat s
 ### Recommendations for Gamers:
 
 1. **Stop Protection Before Gaming**: Always disable Click Guardian before launching multiplayer games
-2. **Exit Completely**: Use "Quit Application" from the system tray rather than just minimizing
+2. **Exit Completely**: Use "Quit Click Guardian" from the system tray rather than just minimizing
 3. **Test in Single Player**: If unsure, test with single-player games first
 4. **Create Gaming Profile**: Consider using Windows Task Scheduler to automatically stop the service during gaming hours
 
