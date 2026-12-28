@@ -252,6 +252,7 @@ func (r *StatusRing) wake() {
 		r.settle()
 		return
 	}
+	style.Moving(shieldTime + rippleTime) // the longest there is
 	if !r.running {
 		r.running = true
 		r.last = time.Now()

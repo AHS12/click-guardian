@@ -7,7 +7,9 @@ package hooks
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -26,6 +28,8 @@ var (
 	procMouseEvent               = user32.NewProc("mouse_event")
 	procGetForegroundWindow      = user32.NewProc("GetForegroundWindow")
 	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
+	procPostThreadMessage        = user32.NewProc("PostThreadMessageW")
+	procGetCurrentThreadId       = kernel32.NewProc("GetCurrentThreadId")
 	procOpenProcess              = kernel32.NewProc("OpenProcess")
 	procCloseHandle              = kernel32.NewProc("CloseHandle")
 )
@@ -42,6 +46,8 @@ const (
 	WM_MBUTTONUP              = 0x0208
 	WM_XBUTTONDOWN            = 0x020B
 	WM_XBUTTONUP              = 0x020C
+	WM_QUIT                   = 0x0012
+	wmPing                    = 0x8000 + 1 // WM_APP + 1: asks the hook's thread to answer
 
 	MOUSEEVENTF_LEFTDOWN   = 0x0002
 	MOUSEEVENTF_LEFTUP     = 0x0004
@@ -91,6 +97,12 @@ type WindowsHook struct {
 	logChannel   chan string
 	blockedCount int
 	isRunning    bool
+
+	// The thread the hook runs on, and its answers to Alive
+	threadID uintptr
+	done     chan struct{} // closed when the thread has ended
+	pings    atomic.Uint32
+	pongs    atomic.Uint32
 
 	// Track last DOWN and UP event times
 	lastDownTime    map[uintptr]time.Time // Track last DOWN event time
@@ -422,22 +434,22 @@ func LowLevelMouseProc(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintp
 					globalHook.mu.Unlock()
 
 					// Start timer to inject event if no bounce occurs
-					go func(btn uintptr, triggerTime time.Time) {
-						time.Sleep(globalHook.dragFixThreshold)
+					go func(w *WindowsHook, btn uintptr, triggerTime time.Time) {
+						time.Sleep(w.dragFixThreshold)
 
-						globalHook.mu.Lock()
-						if pendingTime, exists := globalHook.pendingUpTimes[btn]; exists && pendingTime.Equal(triggerTime) {
+						w.mu.Lock()
+						if pendingTime, exists := w.pendingUpTimes[btn]; exists && pendingTime.Equal(triggerTime) {
 							// Still pending! No DOWN came to clear it.
 							// It was a real release.
-							delete(globalHook.pendingUpTimes, btn)
-							globalHook.mu.Unlock()
+							delete(w.pendingUpTimes, btn)
+							w.mu.Unlock()
 
 							// Inject the UP event
-							globalHook.injectUp(btn)
+							w.injectUp(btn)
 						} else {
-							globalHook.mu.Unlock()
+							w.mu.Unlock()
 						}
-					}(wParam, now)
+					}(globalHook, wParam, now)
 
 					return 1 // Block the original UP
 				}
@@ -520,38 +532,19 @@ func GetMouseButtonCount() int {
 }
 
 // GetMouseButtons returns a list of available mouse buttons with their names
-func GetMouseButtons() []struct {
-	Name string
-	ID   string
-} {
-	buttons := []struct {
-		Name string
-		ID   string
-	}{
+func GetMouseButtons() []MouseButton {
+	buttons := []MouseButton{
 		{Name: "Left Mouse Button", ID: "left"},
 		{Name: "Right Mouse Button", ID: "right"},
 		{Name: "Middle Mouse Button", ID: "middle"},
 	}
-
-	// Check how many buttons the mouse has
-	buttonCount := GetMouseButtonCount()
-
-	// Add XBUTTON1 and XBUTTON2 if the mouse has 4 or more buttons
-	if buttonCount >= 4 {
-		buttons = append(buttons, struct {
-			Name string
-			ID   string
-		}{Name: "Mouse Button 4 (XBUTTON1)", ID: "xbutton1"})
+	count := GetMouseButtonCount()
+	if count >= 4 {
+		buttons = append(buttons, MouseButton{Name: "Mouse Button 4 (XBUTTON1)", ID: "xbutton1"})
 	}
-
-	// Add XBUTTON2 if the mouse has 5 or more buttons
-	if buttonCount >= 5 {
-		buttons = append(buttons, struct {
-			Name string
-			ID   string
-		}{Name: "Mouse Button 5 (XBUTTON2)", ID: "xbutton2"})
+	if count >= 5 {
+		buttons = append(buttons, MouseButton{Name: "Mouse Button 5 (XBUTTON2)", ID: "xbutton2"})
 	}
-
 	return buttons
 }
 
@@ -624,41 +617,47 @@ func (w *WindowsHook) Start(delay time.Duration, logChan chan string) error {
 
 	globalHook = w
 
+	// The hook belongs to the thread that installs it, and that thread has to keep
+	// reading its messages, so it gets one of its own.
+	started := make(chan error, 1)
+	w.done = make(chan struct{})
 	go func() {
-		ret, _, err := procSetWindowsHookEx.Call(
-			WH_MOUSE_LL,
-			mouseProc,
-			0,
-			0,
-		)
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer close(w.done)
 
+		w.threadID, _, _ = procGetCurrentThreadId.Call()
+		ret, _, err := procSetWindowsHookEx.Call(WH_MOUSE_LL, mouseProc, 0, 0)
 		if ret == 0 {
-			w.logChannel <- fmt.Sprintf("❌ Failed to install mouse hook: %v", err)
-			w.isRunning = false
+			started <- fmt.Errorf("failed to install mouse hook: %w", err)
 			return
 		}
-
 		w.hook = syscall.Handle(ret)
-		w.logChannel <- "🎯 Mouse hook installed successfully - protection active!"
+		started <- nil
 
 		var msg MSG
-		for w.isRunning {
-			ret, _, _ := procGetMessage.Call(
-				uintptr(unsafe.Pointer(&msg)),
-				0,
-				0,
-				0,
-			)
-
-			if ret == 0 {
+		for {
+			ret, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+			if int32(ret) <= 0 {
 				break // WM_QUIT
 			}
-
+			if msg.Message == wmPing {
+				w.pongs.Store(uint32(msg.WParam))
+				continue
+			}
 			procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 			procDispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		}
+		procUnhookWindowsHookEx.Call(uintptr(w.hook))
+		w.hook = 0
 	}()
 
+	if err := <-started; err != nil {
+		w.isRunning = false
+		globalHook = nil
+		return err
+	}
+	w.sendLog("🎯 Mouse hook installed successfully - protection active!")
 	return nil
 }
 
@@ -666,17 +665,43 @@ func (w *WindowsHook) Stop() error {
 	if !w.isRunning {
 		return nil
 	}
-
 	w.isRunning = false
-	if w.hook != 0 {
-		procUnhookWindowsHookEx.Call(uintptr(w.hook))
-		w.hook = 0
-		if w.logChannel != nil {
-			w.logChannel <- "🛑 Mouse hook removed - protection stopped"
+
+	procPostThreadMessage.Call(w.threadID, WM_QUIT, 0, 0)
+	select {
+	case <-w.done:
+		globalHook = nil
+	case <-time.After(2 * time.Second):
+		return fmt.Errorf("the mouse hook did not stop in time")
+	}
+
+	// Drag fix may be holding back a release. Send it now, so the button isn't left down.
+	w.mu.Lock()
+	pending := w.pendingUpTimes
+	w.pendingUpTimes = make(map[uintptr]time.Time)
+	w.mu.Unlock()
+	for button := range pending {
+		w.injectUp(button)
+	}
+
+	w.sendLog("🛑 Mouse hook removed - protection stopped")
+	return nil
+}
+
+// Alive reports whether the hook's thread still answers. While it doesn't, Windows
+// holds up every mouse event for it.
+func (w *WindowsHook) Alive(timeout time.Duration) bool {
+	if !w.isRunning {
+		return true
+	}
+	ping := w.pings.Add(1)
+	procPostThreadMessage.Call(w.threadID, wmPing, uintptr(ping), 0)
+	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if w.pongs.Load() == ping {
+			return true
 		}
 	}
-	globalHook = nil
-	return nil
+	return false
 }
 
 func (w *WindowsHook) GetBlockedCount() int {

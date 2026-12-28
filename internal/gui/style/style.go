@@ -141,11 +141,22 @@ func decelerate(t float32) float32 {
 	return 1 - t*t*t
 }
 
+// OnAnimate, if set, is told that something will be moving for a while.
+var OnAnimate func(time.Duration)
+
+// Moving announces an animation of the given length.
+func Moving(d time.Duration) {
+	if OnAnimate != nil {
+		OnAnimate(d + 100*time.Millisecond)
+	}
+}
+
 // Animate runs fn from 0 to 1 over d, or straight to 1 when animations are off.
 func Animate(d time.Duration, fn func(float32)) *fyne.Animation {
 	a := fyne.NewAnimation(d, fn)
 	a.Curve = decelerate
 	if Motion() {
+		Moving(d)
 		a.Start()
 	} else {
 		fn(1)

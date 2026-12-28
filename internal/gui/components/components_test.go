@@ -1,12 +1,15 @@
 package components
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+
+	"click-guardian/internal/gui/style"
 )
 
 func TestCounterTextAlwaysFits(t *testing.T) {
@@ -66,4 +69,31 @@ func TestRingSettlesInEveryState(t *testing.T) {
 	r.SetVisible(false) // hidden windows skip the animation
 	r.SetState(RingActive)
 	check("hidden", 1, 0)
+}
+
+// The letters have to be in the middle, not just the box around them.
+func TestActionButtonTextIsCentred(t *testing.T) {
+	test.NewTempApp(t).Settings().SetTheme(style.Theme{})
+	b := NewActionButton(IconStart, "HHHH", color.NRGBA{A: 0xff}, nil)
+	b.icon.Hide()
+	w := test.NewTempWindow(t, b)
+	w.SetPadded(false)
+	w.Resize(b.MinSize())
+	img := w.Canvas().Capture()
+	top, bottom := -1, 0
+	for y := 4; y < img.Bounds().Dy()-4; y++ {
+		for x := 10; x < img.Bounds().Dx()-10; x++ {
+			if r, _, _, _ := img.At(x, y).RGBA(); r > 0x8000 {
+				if top < 0 {
+					top = y
+				}
+				bottom = y
+				break
+			}
+		}
+	}
+	below := img.Bounds().Dy() - 1 - bottom
+	if top < 0 || top-below > 1 || below-top > 1 {
+		t.Errorf("%d pixels above the letters and %d below", top, below)
+	}
 }

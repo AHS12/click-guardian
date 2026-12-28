@@ -3,6 +3,7 @@ package panels
 
 import (
 	"fmt"
+	"runtime"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -26,29 +27,36 @@ type SettingsCallbacks struct {
 
 // Settings builds the settings page. The hook reads its settings when protection starts,
 // so those are locked while it is active.
-func Settings(cfg *config.Config, autoStart, active bool, cb SettingsCallbacks) fyne.CanvasObject {
+func Settings(cfg *config.Config, buttons []hooks.MouseButton, autoStart, active bool, cb SettingsCallbacks) fyne.CanvasObject {
 	general := container.NewVBox(
 		components.NewHeading("General"),
 		components.NewToggle("Minimize to tray when closing", cfg.MinimizeToTray, cb.OnMinimizeToTrayChanged),
-		components.NewToggle("Start with Windows", autoStart, cb.OnAutoStartChanged),
+		components.NewToggle(startLabel(), autoStart, cb.OnAutoStartChanged),
+		components.NewNote("Protection then also comes back by itself if the app ever crashes."),
 	)
 	page := container.NewVBox(components.NewCard(general))
 	if active {
 		page.Add(container.New(layout.NewCustomPaddedLayout(6, 2, 14, 14),
 			components.NewNote("Stop protection to change the settings below.")))
 	}
-	page.Add(components.NewCard(protectedButtons(cfg, active, cb.OnProtectedButtonsChanged)))
+	page.Add(components.NewCard(protectedButtons(cfg, buttons, active, cb.OnProtectedButtonsChanged)))
 	page.Add(components.NewCard(dragFix(cfg, active, cb)))
 	return page
 }
 
-func protectedButtons(cfg *config.Config, locked bool, changed func([]string)) fyne.CanvasObject {
+func startLabel() string {
+	if runtime.GOOS == "windows" {
+		return "Start with Windows"
+	}
+	return "Start when signing in"
+}
+
+func protectedButtons(cfg *config.Config, available []hooks.MouseButton, locked bool, changed func([]string)) fyne.CanvasObject {
 	protected := map[string]bool{}
 	for _, id := range cfg.ProtectedButtons {
 		protected[id] = true
 	}
 
-	available := hooks.GetMouseButtons()
 	toggles := make([]*components.Toggle, len(available))
 	save := func(bool) {
 		var selected []string
@@ -106,12 +114,15 @@ func dragFix(cfg *config.Config, locked bool, cb SettingsCallbacks) fyne.CanvasO
 		toggle.Disable()
 	}
 
-	return container.NewVBox(
+	box := container.NewVBox(
 		components.NewHeading("Drag fix (experimental)"),
 		toggle,
 		components.NewNote("Ignores brief release signals during a drag, so items aren't dropped by accident."),
 		thresholdRow,
-		pauseRow,
-		components.NewNote("Protection pauses for this long when you use an app running as administrator, to prevent stuck drags."),
 	)
+	if runtime.GOOS == "windows" { // the only system that keeps administrators' windows apart
+		box.Add(pauseRow)
+		box.Add(components.NewNote("Protection pauses for this long when you use an app running as administrator, to prevent stuck drags."))
+	}
+	return box
 }

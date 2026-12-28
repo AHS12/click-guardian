@@ -18,6 +18,8 @@ var (
 	user32                    = windows.NewLazySystemDLL("user32.dll")
 	procIsIconic              = user32.NewProc("IsIconic")
 	procShowWindow            = user32.NewProc("ShowWindow")
+	procGetCursorPos          = user32.NewProc("GetCursorPos")
+	procWindowFromPoint       = user32.NewProc("WindowFromPoint")
 )
 
 const (
@@ -53,6 +55,17 @@ func isMinimized(w fyne.Window) (minimized bool) {
 		minimized = r != 0
 	})
 	return minimized
+}
+
+// pointerOver reports whether the mouse is over the window.
+func pointerOver(w fyne.Window) (over bool) {
+	withHandle(w, func(hwnd uintptr) {
+		var at uint64 // a POINT, which WindowFromPoint wants by value
+		procGetCursorPos.Call(uintptr(unsafe.Pointer(&at)))
+		under, _, _ := procWindowFromPoint.Call(uintptr(at))
+		over = under == hwnd
+	})
+	return over
 }
 
 // restore brings a minimized window back, which showing it does not do.
