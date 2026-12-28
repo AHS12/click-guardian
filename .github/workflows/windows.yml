@@ -30,7 +30,7 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          location: C:\
+          release: false # the runner has MSYS2 already, in C:\msys64
           install: mingw-w64-x86_64-gcc
       - name: Install NSIS and WiX if the runner lacks them
         shell: pwsh

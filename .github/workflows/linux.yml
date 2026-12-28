@@ -109,11 +109,12 @@ jobs:
           HOME: /root
         run: |
           mkdir -p out
+          # Not every system here has pidof
           xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c '
             click-guardian > out/app.log 2>&1 & app=$!
             sleep 12
             import -window root out/screenshot.png
-            kill -0 $app && pidof click-guardian-background && echo running > out/status
+            kill -0 $app && ls -l /proc/[0-9]*/exe 2>/dev/null | grep click-guardian-background && echo running > out/status
             kill $app; click-guardian-background --close
           ' || true
           cat out/app.log

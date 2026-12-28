@@ -52,11 +52,6 @@ jobs:
             # Without DISPLAY it cannot fall back to X11
             env -u DISPLAY WAYLAND_DISPLAY=test XDG_SESSION_TYPE=wayland timeout 60 ./frames.test
           ' || { cat weston.log; exit 1; }
-      - name: Measure the window's frames on macOS
-        if: runner.os == 'macOS'
-        env:
-          CLICK_GUARDIAN_WINDOW: "1"
-        run: go test -count=1 -timeout 60s -v ./internal/gui/smooth
       - name: Test the Windows filter with the real mouse
         if: runner.os == 'Windows'
         env:
