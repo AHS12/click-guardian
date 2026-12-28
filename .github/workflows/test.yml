@@ -1,0 +1,64 @@
+name: Tests
+
+# The tests on one system. Started by ci.yml.
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: The machine to test on
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Install libraries for the window
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l cmd internal pkg | tee /dev/stderr)"
+      - name: The changelog has to start with the app's version
+        if: runner.os == 'Linux'
+        run: bash scripts/check-version.sh
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Measure the window's frames on X11 and Wayland
+        if: runner.os == 'Linux'
+        env:
+          CLICK_GUARDIAN_WINDOW: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xauth weston libgl1-mesa-dri libegl1
+          go test -c -o frames.test ./internal/gui/smooth
+          timeout 60 xvfb-run -a -s "-screen 0 1280x900x24" ./frames.test
+          # Weston runs as a window on a virtual X11 screen, which gives it a mouse and a
+          # keyboard. Without them, as when it runs headless, GLFW crashes.
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
+            weston --backend=x11-backend.so --use-pixman --socket=test --idle-time=0 > weston.log 2>&1 &
+            for i in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/test" ] && break; sleep 0.5; done
+            # Without DISPLAY it cannot fall back to X11
+            env -u DISPLAY WAYLAND_DISPLAY=test XDG_SESSION_TYPE=wayland timeout 60 ./frames.test
+          ' || { cat weston.log; exit 1; }
+      - name: Measure the window's frames on macOS
+        if: runner.os == 'macOS'
+        env:
+          CLICK_GUARDIAN_WINDOW: "1"
+        run: go test -count=1 -timeout 60s -v ./internal/gui/smooth
+      - name: Test the Windows filter with the real mouse
+        if: runner.os == 'Windows'
+        env:
+          CLICK_GUARDIAN_REAL_MOUSE: "1"
+        run: go test -v -run TestWindowsRealMouse ./internal/hooks
