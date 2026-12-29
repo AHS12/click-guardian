@@ -50,5 +50,10 @@ cp -R "$app" "$staging/"
 ln -s /Applications "$staging/Applications"
 dmg="$out/click-guardian-$VERSION-mac-universal.dmg"
 rm -f "$dmg"
-hdiutil create -volname "Click Guardian" -srcfolder "$staging" -ov -format UDZO "$dmg"
+# macOS sometimes still scans the new files, and then this fails with "Resource busy"
+for try in 1 2 3 4 5; do
+    hdiutil create -volname "Click Guardian" -srcfolder "$staging" -ov -format UDZO "$dmg" && break
+    [ "$try" -lt 5 ] || exit 1
+    sleep 5
+done
 ls -l "$out"
