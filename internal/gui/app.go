@@ -1,9 +1,10 @@
+// Package gui is the window. It shows what the background program tells it and sends back
+// what the user does; closing it ends this program, and with it the memory it used.
 package gui
 
 import (
 	"fmt"
-	"image/color"
-	"sync"
+	"os"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -11,740 +12,370 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	"fyne.io/systray"
 
 	"click-guardian/internal/config"
 	"click-guardian/internal/gui/components"
-	"click-guardian/internal/gui/dialogs"
+	"click-guardian/internal/gui/panels"
 	"click-guardian/internal/gui/resources"
-	"click-guardian/internal/hooks"
+	"click-guardian/internal/gui/smooth"
+	"click-guardian/internal/gui/style"
+	"click-guardian/internal/ipc"
 	"click-guardian/internal/logger"
+	"click-guardian/internal/update"
 	"click-guardian/internal/version"
-	"click-guardian/pkg/platform"
 )
 
-// Application represents the main GUI application
+const (
+	windowCheck = 150 * time.Millisecond // how often to look whether the window is minimized
+
+	// A short break in the connection isn't worth showing: the background program is
+	// back within a second when it hands over to a new one.
+	lostAfter = 1500 * time.Millisecond
+)
+
+// Application is the window. Its fields are only used on the UI thread.
 type Application struct {
-	app              fyne.App
-	window           fyne.Window
-	hook             hooks.MouseHook
-	logger           *logger.Logger
-	config           *config.Config
-	isRunning        bool
-	isHidden         bool
-	lastBlockedCount int
+	app    fyne.App
+	window fyne.Window
+	link   *Link
+	state  ipc.State
+	config config.Config // as changed here, which is the only place it changes
 
-	// UI components
-	statusLabel      *widget.Label
-	statusIcon       *canvas.Circle
-	counterText      *canvas.Text
-	blockedLabelText *canvas.Text
-	toggleButton     *widget.Button
-	delaySlider      *widget.Slider
-	delayLabel       *widget.Label
-	logText          *widget.RichText
-	logContainer     *container.Scroll
-	settingsButton   *widget.Button
-	updateChan       chan int
-	updateChanOnce   sync.Once
-
-	// System tray
-	trayRestore *systray.MenuItem
-	trayQuit    *systray.MenuItem
-
-	// Cleanup control
-	shutdownChan chan struct{}
-	shutdownOnce sync.Once
-
-	// Store checkbox states to avoid UI thread issues during shutdown
-	minimizeToTrayEnabled bool
+	ring          *components.StatusRing
+	counter       *components.Counter
+	statusText    *canvas.Text
+	toggleButton  *components.ActionButton
+	pacer         *smooth.Pacer
+	delaySlider   *widget.Slider
+	activity      *components.ActivityList
+	pages         *components.Pages
+	panelOpen     bool
+	about         *components.Panel // nil until it is opened
+	settings      *components.Panel // the same
+	settingsShows settingsState
+	shownBlocked  int
+	shownLog      []logger.Entry
+	titleStyled   bool
+	minimized     bool
+	lost          bool // no connection for a while
 }
 
-// NewApplication creates a new GUI application
-func NewApplication() *Application {
+// NewApplication creates the window for a connected link.
+func NewApplication(link *Link, state ipc.State) *Application {
+	app.SetMetadata(fyne.AppMetadata{
+		ID:      "io.github.ahs12.click-guardian",
+		Name:    "Click Guardian",
+		Version: version.Version,
+		// All window work already goes through fyne.Do, so Fyne can skip its thread checks
+		Migrations: map[string]bool{"fyneDo": true},
+	})
 	a := app.New()
-	a.SetIcon(resources.GetAppIcon()) // Use our modern shield icon
-
-	cfg := config.LoadConfig() // Load saved config instead of default
-
-	// Set window title with version
-	windowTitle := fmt.Sprintf("Click Guardian v%s", version.GetVersionString())
-	w := a.NewWindow(windowTitle)
-
-	// Create log display
-	logText := widget.NewRichTextFromMarkdown("")
-	logText.Wrapping = fyne.TextWrapWord
-	logContainer := container.NewScroll(logText)
-	logContainer.SetMinSize(fyne.NewSize(400, 200))
-
-	logger := logger.NewLogger(logText, logContainer, cfg.MaxLogLines)
-
+	a.SetIcon(resources.GetAppIcon())
+	a.Settings().SetTheme(style.Theme{})
 	return &Application{
-		app:                   a,
-		window:                w,
-		hook:                  hooks.NewMouseHook(),
-		logger:                logger,
-		config:                cfg,
-		logText:               logText,
-		logContainer:          logContainer,
-		updateChan:            make(chan int, 10),
-		shutdownChan:          make(chan struct{}),
-		minimizeToTrayEnabled: cfg.MinimizeToTray, // Use saved preference
+		app:    a,
+		window: a.NewWindow(fmt.Sprintf("Click Guardian v%s", version.GetVersionString())),
+		link:   link,
+		state:  state,
+		config: state.Config,
 	}
 }
 
-// Run starts the application
+// Run shows the window until it is closed.
 func (app *Application) Run() {
 	app.setupUI()
-	app.setupSystemTray()
-	app.logger.Start()
 
-	// Initialize log
-	app.logger.Log("Click Guardian application started")
-	if !app.hook.IsSupported() {
-		app.logger.Log("❌ Mouse hooking not supported on this platform")
-	} else {
-		app.logger.Log("Enter a delay value and click 'Start Protection' to begin")
-	}
-	app.logger.Log("✅ Settings loaded: %dms delay, minimize to tray: %v", app.config.DelayMs, app.config.MinimizeToTray)
+	// Open in the current state, without playing the change to it
+	app.ring.SetVisible(false)
+	app.showStatus()
+	app.syncRing()
+	app.show(app.state)
 
-	// Start a goroutine to update the blocked clicks counter
-	go app.updateBlockedClicksCounter()
-
-	// Start a goroutine to handle UI updates safely
-	go app.handleUIUpdates()
-
-	// Set window close behavior based on stored state (avoid UI thread issues)
-	app.window.SetCloseIntercept(app.handleWindowClose)
-
-	app.window.ShowAndRun()
-
-	// Cleanup when application finally quits
-	app.cleanup()
-}
-
-// RunMinimized starts the application minimized to system tray
-func (app *Application) RunMinimized() {
-	app.setupUI()
-	app.setupSystemTray()
-	app.logger.Start()
-
-	// Initialize log
-	app.logger.Log("Click Guardian application started (minimized)")
-	if !app.hook.IsSupported() {
-		app.logger.Log("❌ Mouse hooking not supported on this platform")
-	} else {
-		app.logger.Log("Application started minimized to system tray")
-
-		// Auto-start protection when launched minimized (from Windows startup)
-		go func() {
-			// Small delay to ensure everything is initialized
-			time.Sleep(1 * time.Second)
-			app.startProtection()
-			app.logger.Log("🚀 Protection auto-started on Windows startup")
-		}()
-	}
-	app.logger.Log("✅ Settings loaded: %dms delay, minimize to tray: %v", app.config.DelayMs, app.config.MinimizeToTray)
-
-	// Start a goroutine to update the blocked clicks counter
-	go app.updateBlockedClicksCounter()
-
-	// Start a goroutine to handle UI updates safely
-	go app.handleUIUpdates()
-
-	// Set window close behavior based on stored state (avoid UI thread issues)
-	app.window.SetCloseIntercept(app.handleWindowClose)
-
-	// Start minimized to tray
-	app.isHidden = true
-
-	// Show window briefly then hide it (required for Fyne to initialize properly)
-	app.window.Resize(fyne.NewSize(float32(app.config.WindowWidth), float32(app.config.WindowHeight)))
-	app.window.SetFixedSize(true)
-	app.window.CenterOnScreen()
-
-	// Use a goroutine to hide the window after showing
+	go app.receive()
+	go update.Clean()
 	go func() {
-		fyne.Do(func() {
-			app.window.Show()
-		})
-		// Small delay to ensure window is properly initialized
-		time.Sleep(100 * time.Millisecond)
-		fyne.Do(func() {
-			app.window.Hide()
-		})
+		for range time.Tick(windowCheck) {
+			fyne.Do(app.checkWindow)
+		}
 	}()
-
-	// Run the application
 	app.window.ShowAndRun()
-
-	// Cleanup when application finally quits
-	app.cleanup()
+	app.link.Close()
 }
 
-// RunWithAutoProtect starts the application and automatically enables protection
-func (app *Application) RunWithAutoProtect() {
-	app.setupUI()
-	app.setupSystemTray()
-	app.logger.Start()
-
-	// Initialize log
-	app.logger.Log("Click Guardian application started with auto-protect")
-	if !app.hook.IsSupported() {
-		app.logger.Log("❌ Mouse hooking not supported on this platform")
-	} else {
-		// Auto-start protection
-		go func() {
-			// Small delay to ensure everything is initialized
-			time.Sleep(1 * time.Second)
-			app.startProtection()
-			app.logger.Log("🚀 Protection auto-started")
-		}()
+// receive brings the background program's messages to the window.
+func (app *Application) receive() {
+	for m := range app.link.Messages {
+		fyne.Do(func() {
+			switch {
+			case m.Event == ipc.Show:
+				app.window.Show()
+				restore(app.window)
+				app.window.RequestFocus() // it may be open behind other windows
+			case m.Event == ipc.Quit:
+				app.quit()
+			case m.State != nil:
+				app.show(*m.State)
+			default:
+				app.lost = true
+				app.showStatus()
+			}
+		})
 	}
-	app.logger.Log("✅ Settings loaded: %dms delay, minimize to tray: %v", app.config.DelayMs, app.config.MinimizeToTray)
+}
 
-	// Start a goroutine to update the blocked clicks counter
-	go app.updateBlockedClicksCounter()
-
-	// Start a goroutine to handle UI updates safely
-	go app.handleUIUpdates()
-
-	// Set window close behavior based on stored state (avoid UI thread issues)
-	app.window.SetCloseIntercept(app.handleWindowClose)
-
-	app.window.ShowAndRun()
-
-	// Cleanup when application finally quits
-	app.cleanup()
+// show brings the window up to date with a new state.
+func (app *Application) show(state ipc.State) {
+	changed := state.Status != app.state.Status || app.lost
+	app.state, app.lost = state, false
+	if changed {
+		app.showStatus()
+	}
+	app.refreshWindow()
 }
 
 func (app *Application) setupUI() {
-	// Status indicator circle
-	app.statusIcon = canvas.NewCircle(color.RGBA{R: 220, G: 53, B: 69, A: 255}) // Red for stopped
+	// Status circle with the counter inside
+	app.ring = components.NewStatusRing()
+	app.counter = components.NewCounter()
+	caption := canvas.NewText("Blocked Double Clicks", style.Text)
+	caption.TextSize = 13
+	caption.Alignment = fyne.TextAlignCenter
+	app.statusText = canvas.NewText("Stopped", style.WithAlpha(style.Text, 0xd0))
+	app.statusText.TextSize = 13
+	app.statusText.Alignment = fyne.TextAlignCenter
+	shown := float32(1)
+	app.ring.OnTextAlpha = func(a float32) {
+		if a = style.Shade(a); a == shown {
+			return
+		}
+		shown = a
+		caption.Color = style.WithAlpha(style.Text, uint8(255*a))
+		app.statusText.Color = style.WithAlpha(style.Text, uint8(0xd0*a))
+		caption.Refresh()
+		app.statusText.Refresh()
+		app.counter.SetAlpha(a)
+	}
+	status := container.NewStack(app.ring, container.NewCenter(
+		container.New(layout.NewCustomPaddedVBoxLayout(0), caption, app.counter, app.statusText)))
 
-	// Large toggle button
-	app.toggleButton = widget.NewButton("Start Protection", app.toggleProtection)
-	app.toggleButton.Importance = widget.HighImportance
+	app.toggleButton = components.NewActionButton(components.IconStart, "Start Protection", style.Green, app.toggleProtection)
 
-	// Status label (will be placed inside the circle)
-	app.statusLabel = widget.NewLabel("Protection Stopped")
-	app.statusLabel.Alignment = fyne.TextAlignCenter
+	// Delay
+	slider, delayRow := components.NewValueSlider("Delay", 5, 500, 5, float64(app.config.DelayMs),
+		func(v float64) string { return fmt.Sprintf("%.0f ms", v) },
+		func(v float64) {
+			app.config.DelayMs = int(v)
+			app.saveConfig()
+		})
+	app.delaySlider = slider
+	delayCard := components.NewCard(delayRow)
 
-	// Counter label (will be placed inside the circle)
-	app.counterText = canvas.NewText("0", color.White)
-	app.counterText.Alignment = fyne.TextAlignCenter
-	app.counterText.TextStyle = fyne.TextStyle{Bold: true}
-	app.counterText.TextSize = 48
+	// Activity log
+	app.activity = components.NewActivityList()
+	clearButton := widget.NewButton("Clear", func() { app.link.Send(ipc.ToBackground{Command: ipc.ClearLog}) })
+	clearButton.Importance = widget.LowImportance
+	logHeader := container.NewHBox(
+		container.NewCenter(components.NewHeading("Activity Log")), layout.NewSpacer(), clearButton)
+	logCard := components.NewCard(container.NewBorder(logHeader, nil, nil, nil, app.activity.Object))
 
-	// Blocked label text
-	app.blockedLabelText = canvas.NewText("Blocked Double Clicks", color.White)
-	app.blockedLabelText.Alignment = fyne.TextAlignCenter
-	app.blockedLabelText.TextSize = 14
+	// About and Settings sit in the empty corner beside the circle
+	corner := container.NewBorder(container.New(layout.NewCustomPaddedHBoxLayout(2),
+		layout.NewSpacer(),
+		components.NewIconButton(components.GlyphInfo, "About", app.showAbout),
+		components.NewIconButton(components.GlyphSettings, "Settings", app.showSettings),
+	), nil, nil, nil)
 
-	// Create the status indicator by stacking the circle and the labels
-	statusIndicator := container.NewStack(
-		app.statusIcon,
-		container.NewCenter(container.NewVBox(
-			app.blockedLabelText,
-			app.counterText,
-			layout.NewSpacer(),
-		)),
+	top := container.New(layout.NewCustomPaddedVBoxLayout(8),
+		container.NewStack(container.NewCenter(status), corner),
+		container.NewCenter(app.toggleButton),
+		container.New(layout.NewCustomPaddedLayout(8, 4, 0, 0), delayCard),
 	)
+	main := container.New(layout.NewCustomPaddedLayout(4, 12, 12, 12),
+		container.NewBorder(top, nil, nil, nil, logCard))
 
-	// Delay Slider Section
-	app.delayLabel = widget.NewLabel("Delay (ms):")
-
-	delayValueLabel := widget.NewLabel(fmt.Sprintf("%d ms", app.config.DelayMs))
-	delayValueLabel.Alignment = fyne.TextAlignCenter
-
-	app.delaySlider = widget.NewSlider(10, 500)
-	app.delaySlider.Value = float64(app.config.DelayMs)
-	app.delaySlider.Step = 5
-	app.delaySlider.OnChanged = func(val float64) {
-		app.config.DelayMs = int(val)
-		app.config.Save()
-		delayValueLabel.SetText(fmt.Sprintf("%d ms", int(val)))
+	app.pages = components.NewPages(main)
+	app.pages.OnChanged = func(open bool) {
+		app.panelOpen = open
+		app.syncRing()
 	}
 
-	// Settings Button (Icon only)
-	app.settingsButton = widget.NewButtonWithIcon("", theme.SettingsIcon(), func() {
-		dialogs.ShowSettingsDialog(app.window, app.config, platform.IsAutoStartEnabled(), dialogs.SettingsCallbacks{
-			OnDelayChanged: func(val int) {
-				app.config.DelayMs = val
-				app.config.Save()
-				if app.delaySlider != nil {
-					app.delaySlider.Value = float64(val)
-					app.delaySlider.Refresh()
-				}
-				if delayValueLabel != nil {
-					delayValueLabel.SetText(fmt.Sprintf("%d ms", val))
-				}
-			},
-			OnMinimizeToTrayChanged: func(val bool) {
-				app.minimizeToTrayEnabled = val
-				app.config.MinimizeToTray = val
-				app.config.Save()
-			},
-			OnAutoStartChanged: func(val bool) {
-				app.onAutoStartChanged(val)
-			},
-			OnProtectedButtonsChanged: func(buttons []string) {
-				app.config.ProtectedButtons = buttons
-				app.config.Save()
-				app.logger.Log("✅ Mouse button protection updated: %v", buttons)
-			},
-			OnDragFixChanged: func(val bool) {
-				app.config.DragFix = val
-				app.config.Save()
-				app.logger.Log("Settings updated: Drag Fix = %v", val)
-				// Update hook if active
-				if app.isRunning {
-					if wh, ok := app.hook.(*hooks.WindowsHook); ok {
-						wh.SetDragFix(app.config.DragFix, app.config.DragFixThreshold, app.config.PauseDuration)
-					}
-				}
-			},
-			OnDragFixThresholdChanged: func(val int) {
-				app.config.DragFixThreshold = val
-				app.config.Save()
-				// Update hook if active
-				if app.isRunning {
-					if wh, ok := app.hook.(*hooks.WindowsHook); ok {
-						wh.SetDragFix(app.config.DragFix, app.config.DragFixThreshold, app.config.PauseDuration)
-					}
-				}
-			},
-			OnPauseDurationChanged: func(val int) {
-				app.config.PauseDuration = val
-				app.config.Save()
-				// Update hook if active
-				if app.isRunning {
-					if wh, ok := app.hook.(*hooks.WindowsHook); ok {
-						wh.SetDragFix(app.config.DragFix, app.config.DragFixThreshold, app.config.PauseDuration)
-					}
-				}
-			},
-		})
+	app.app.Lifecycle().SetOnStarted(func() {
+		app.titleStyled = styleTitleBar(app.window)
+		app.pacer = smooth.Start(app.window)
+		style.OnAnimate = app.pacer.For
 	})
-	app.settingsButton.Importance = widget.LowImportance // Subtle but accessible
-
-	// Configuration Group
-	configTitle := widget.NewRichTextFromMarkdown("**Configuration**")
-	configHeader := container.NewHBox(widget.NewIcon(theme.SettingsIcon()), configTitle)
-
-	// Settings button next to slider
-	sliderContainer := container.NewBorder(nil, nil, nil, app.settingsButton, app.delaySlider)
-
-	configContent := container.NewVBox(
-		configHeader,
-		app.delayLabel,
-		sliderContainer,
-		delayValueLabel,
-	)
-
-	configCard := widget.NewCard("", "", configContent)
-
-	// Clear log button
-	clearButton := widget.NewButton("Clear Log", func() {
-		app.logger.Clear()
-	})
-
-	// About button
-	aboutButton := widget.NewButton("About", func() {
-		dialogs.ShowAboutDialog(app.window)
-	})
-
-	// --- Layout ---
-
-	// Status and statistics section with the new indicator
-	hoverIndicator := components.NewHoverAware(statusIndicator, func() string {
-		if app.isRunning {
-			return "Status: Active"
-		} else {
-			return "Status: Inactive"
+	app.window.SetCloseIntercept(app.handleWindowClose)
+	app.window.SetPadded(false)
+	app.window.SetContent(app.pages.Object)
+	app.window.Canvas().SetOnTypedKey(func(e *fyne.KeyEvent) {
+		if e.Name == fyne.KeyEscape {
+			app.pages.Close()
 		}
 	})
-	statusIndicatorContainer := container.NewGridWrap(fyne.NewSize(200, 200), hoverIndicator)
-
-	// Log section with clear button integrated
-	logTitle := canvas.NewText("Activity Log", color.White)
-	logTitle.TextStyle = fyne.TextStyle{Bold: true}
-	logTitle.TextSize = 16
-	logHeader := container.NewHBox(widget.NewIcon(theme.ListIcon()), logTitle, layout.NewSpacer(), clearButton, aboutButton)
-
-	logSection := widget.NewCard("", "", container.NewVBox(
-		logHeader,
-		app.logContainer,
-	))
-
-	content := container.NewVBox(
-		canvas.NewRectangle(color.Transparent), // Spacer
-		container.NewCenter(statusIndicatorContainer),
-		canvas.NewRectangle(color.Transparent), // Spacer
-		container.NewCenter(app.toggleButton),
-		widget.NewSeparator(),
-		configCard,
-		widget.NewSeparator(),
-		logSection,
-	)
-
-	app.window.SetContent(content)
-	app.window.Resize(fyne.NewSize(float32(app.config.WindowWidth), float32(app.config.WindowHeight)))
+	app.window.Resize(app.windowSize())
 	app.window.SetFixedSize(true) // Disable resizing and maximize button
 	app.window.CenterOnScreen()
 }
 
-// toggleProtection handles both start and stop protection
+// windowSize is the configured size, but never too small for the content.
+func (app *Application) windowSize() fyne.Size {
+	return fyne.NewSize(float32(app.config.WindowWidth), float32(app.config.WindowHeight)).Max(fyne.NewSize(380, 680))
+}
+
+// showAbout slides in the about page.
+func (app *Application) showAbout() {
+	if app.about == nil {
+		app.about = app.pages.NewPanel("About", panels.About(panels.AboutCallbacks{
+			Protecting: func() bool { return app.state.Status == ipc.Active },
+			Quit:       app.quit,
+		}))
+	}
+	app.pages.Open(app.about)
+}
+
+// settingsState is what the settings page shows that can change without it.
+type settingsState struct{ active, autoStart bool }
+
+// showSettings slides in the settings page.
+func (app *Application) showSettings() {
+	shows := settingsState{app.state.Status == ipc.Active, app.state.AutoStart}
+	if app.settings == nil || app.settingsShows != shows {
+		app.settings, app.settingsShows = app.newSettings(), shows
+	}
+	app.pages.Open(app.settings)
+}
+
+func (app *Application) newSettings() *components.Panel {
+	return app.pages.NewPanel("Settings", panels.Settings(&app.config, app.state.Buttons, app.state.AutoStart, app.state.Status == ipc.Active, panels.SettingsCallbacks{
+		OnMinimizeToTrayChanged: func(val bool) {
+			app.config.MinimizeToTray = val
+			app.saveConfig()
+		},
+		OnAutoStartChanged: func(val bool) {
+			app.link.Send(ipc.ToBackground{Command: ipc.SetAutoStart, On: val})
+			app.settings = nil // it may not work out, so show what it really is next time
+		},
+		OnProtectedButtonsChanged: func(buttons []string) {
+			app.config.ProtectedButtons = buttons
+			app.saveConfig()
+		},
+		OnDragFixChanged: func(val bool) {
+			app.config.DragFix = val
+			app.saveConfig()
+		},
+		OnDragFixThresholdChanged: func(val int) {
+			app.config.DragFixThreshold = val
+			app.saveConfig()
+		},
+		OnPauseDurationChanged: func(val int) {
+			app.config.PauseDuration = val
+			app.saveConfig()
+		},
+		OnScrollFixChanged: func(val bool) {
+			app.config.ScrollFix = val
+			app.saveConfig()
+		},
+		OnScrollDelayChanged: func(val int) {
+			app.config.ScrollDelayMs = val
+			app.saveConfig()
+		},
+	}))
+}
+
+func (app *Application) saveConfig() {
+	c := app.config
+	app.link.Send(ipc.ToBackground{Command: ipc.SetConfig, Config: &c})
+}
+
+// syncRing lets the ring animate only while it can be seen.
+func (app *Application) syncRing() {
+	app.ring.SetVisible(!app.minimized && !app.panelOpen)
+}
+
 func (app *Application) toggleProtection() {
-	if app.isRunning {
-		app.stopProtection()
+	command := ipc.Start
+	if app.state.Status == ipc.Active {
+		command = ipc.Stop
+	}
+	app.link.Send(ipc.ToBackground{Command: command})
+}
+
+// showStatus updates everything in the window that depends on the protection state.
+func (app *Application) showStatus() {
+	// Started or stopped from the tray: Settings shows what can be changed in the old state
+	app.pages.Close()
+	ring, text := components.RingStopped, "Stopped"
+	switch {
+	case app.lost:
+		text = "Restarting..."
+	case app.state.Status == ipc.Active:
+		ring, text = components.RingActive, "Active"
+	case app.state.Status == ipc.Failed:
+		ring, text = components.RingFailed, "Failed to start"
+	}
+	app.ring.SetState(ring)
+	app.statusText.Text = text
+	app.statusText.Refresh()
+	if ring == components.RingActive {
+		app.toggleButton.Set(components.IconStop, "Stop Protection", style.Raised)
+		app.delaySlider.Disable() // it can't change while protection is active
 	} else {
-		app.startProtection()
+		app.toggleButton.Set(components.IconStart, "Start Protection", style.Green)
+		app.delaySlider.Enable()
 	}
 }
 
-func (app *Application) startProtection() {
-	if app.isRunning {
-		return
-	}
-
-	if !app.hook.IsSupported() {
-		app.logger.Log("❌ Mouse hooking not supported on this platform")
-		return
-	}
-
-	// Get delay value from config
-	delayMs := app.config.DelayMs
-
-	// Update UI elements on main thread
-	fyne.Do(func() {
-		// Disable settings button when protection is active
-		app.settingsButton.Disable()
-		app.delaySlider.Disable() // Disable slider
-
-		app.statusIcon.FillColor = color.RGBA{R: 40, G: 167, B: 69, A: 255} // Green for active
-		app.statusIcon.Refresh()
-		// app.statusLabel.SetText("Protection Active")
-		app.toggleButton.SetText("Stop Protection")
-		app.toggleButton.Importance = widget.DangerImportance
-	})
-
-	app.isRunning = true
-	app.logger.Log("Starting double-click protection with %d ms delay", delayMs)
-
-	// Set protected buttons and drag fix settings before starting the hook
-	if wh, ok := app.hook.(*hooks.WindowsHook); ok {
-		wh.SetProtectedButtons(app.config.ProtectedButtons)
-		wh.SetDragFix(app.config.DragFix, app.config.DragFixThreshold, app.config.PauseDuration)
-	}
-
-	err := app.hook.Start(time.Duration(delayMs)*time.Millisecond, app.logger.GetChannel())
-	if err != nil {
-		app.logger.Log("❌ Failed to start protection: %v", err)
-		fyne.Do(func() {
-			app.statusIcon.FillColor = color.RGBA{R: 255, G: 193, B: 7, A: 255} // Yellow for failed
-			app.statusIcon.Refresh()
-		})
-		// app.statusLabel.SetText("Protection Failed")
-		app.resetUI()
-	} else {
-		// Update tray tooltip when protection starts successfully
-		app.updateTrayTooltip()
-	}
-}
-
-func (app *Application) stopProtection() {
-	if !app.isRunning {
-		return
-	}
-
-	app.isRunning = false
-	app.logger.Log("Stopping double-click protection")
-	app.hook.Stop()
-	app.resetUI()
-}
-
-func (app *Application) resetUI() {
-	app.isRunning = false
-
-	fyne.Do(func() {
-		app.statusIcon.FillColor = color.RGBA{R: 220, G: 53, B: 69, A: 255} // Red for stopped
-		app.statusIcon.Refresh()
-		// app.statusLabel.SetText("Protection Stopped")
-		app.toggleButton.SetText("Start Protection")
-		app.toggleButton.Importance = widget.HighImportance
-
-		// Re-enable settings button when protection is stopped
-		app.settingsButton.Enable()
-		app.delaySlider.Enable() // Enable slider
-	})
-
-	// Update tray tooltip when protection stops
-	app.updateTrayTooltip()
-}
-
-func (app *Application) cleanup() {
-	app.shutdownOnce.Do(func() {
-		fmt.Println("Cleanup called from main thread")
-		// This is now mainly for the normal app termination path
-		// The quitApplication function handles immediate shutdown
-	})
-}
-
-// setupSystemTray initializes the system tray
-func (app *Application) setupSystemTray() {
-	go func() {
-		systray.Run(app.onTrayReady, app.onTrayExit)
-	}()
-}
-
-// onTrayReady is called when the system tray is ready
-func (app *Application) onTrayReady() {
-	// Set the system tray icon
-	systray.SetIcon(resources.GetTrayIcon().Content())
-	systray.SetTitle("Click Guardian")
-
-	// Set initial tooltip
-	app.updateTrayTooltip()
-
-	app.trayRestore = systray.AddMenuItem("Show Click Guardian", "Restore the application window")
-	systray.AddSeparator()
-	app.trayQuit = systray.AddMenuItem("Quit Application", "Completely quit the application")
-
-	// Handle tray menu clicks
-	go func() {
-		defer func() {
-			// Cleanup when this goroutine exits
-			if r := recover(); r != nil {
-				fmt.Printf("Tray menu handler recovered from panic: %v\n", r)
-			}
-		}()
-
-		for {
-			select {
-			case <-app.trayRestore.ClickedCh:
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							fmt.Printf("Recovery during show from tray: %v\n", r)
-						}
-					}()
-					app.showFromTray()
-				}()
-			case <-app.trayQuit.ClickedCh:
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							fmt.Printf("Recovery during quit from tray: %v\n", r)
-						}
-					}()
-					app.quitApplication()
-				}()
-				return
-			case <-app.shutdownChan:
-				// Graceful shutdown
-				return
-			}
-		}
-	}()
-}
-
-// onTrayExit is called when the system tray exits
-func (app *Application) onTrayExit() {
-	// Ensure cleanup is called when tray exits
-	app.cleanup()
-}
-
-// minimizeToTray hides the window and shows a notification
-func (app *Application) minimizeToTray() {
-	fyne.Do(func() {
-		app.window.Hide()
-	})
-	app.isHidden = true
-	// Don't log during potential shutdown to avoid deadlocks
-	if app.logger != nil {
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					// Ignore logger errors during shutdown
-				}
-			}()
-			app.logger.Log("Application minimized to system tray")
-		}()
-	}
-}
-
-// showFromTray shows the window from the system tray
-func (app *Application) showFromTray() {
-	fyne.Do(func() {
-		app.window.Show()
-	})
-	app.isHidden = false
-	// Don't log during potential shutdown to avoid deadlocks
-	if app.logger != nil {
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					// Ignore logger errors during shutdown
-				}
-			}()
-			app.logger.Log("Application restored from system tray")
-		}()
-	}
-}
-
-// quitApplication properly closes the application
-func (app *Application) quitApplication() {
-	fmt.Println("User requested application quit")
-
-	// Stop everything immediately and directly
-	if app.isRunning {
-		fmt.Println("Stopping mouse hook protection...")
-		app.hook.Stop()
-		app.isRunning = false
-	}
-
-	// Signal all goroutines to stop
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				fmt.Printf("Recovery during shutdown signal: %v\n", r)
-			}
-		}()
-		close(app.shutdownChan)
-	}()
-
-	// Stop logger
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				fmt.Printf("Recovery during logger stop: %v\n", r)
-			}
-		}()
-		app.logger.Stop()
-	}()
-
-	// Close update channel
-	app.updateChanOnce.Do(func() {
-		close(app.updateChan)
-	})
-
-	// Quit system tray
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				fmt.Printf("Recovery during systray quit: %v\n", r)
-			}
-		}()
-		systray.Quit()
-	}()
-
-	fmt.Println("Cleanup completed, quitting app...")
-
-	// Quit the Fyne app directly on the main thread
-	fyne.Do(func() {
-		app.app.Quit()
-	})
-}
-
-// handleWindowClose handles the window close event safely
+// handleWindowClose ends this program. The background program stays, or quits as well
+// if the user has chosen that.
 func (app *Application) handleWindowClose() {
-	if app.minimizeToTrayEnabled {
-		app.minimizeToTray()
-	} else {
-		app.quitApplication()
+	if !app.config.MinimizeToTray {
+		app.link.Send(ipc.ToBackground{Command: ipc.QuitApp})
+	}
+	app.quit()
+}
+
+// quit ends the program at once. Fyne's own way out can wait forever for an event it has
+// lost, and there is nothing to save here: the background program has the settings.
+func (app *Application) quit() {
+	app.link.Close()
+	os.Exit(0)
+}
+
+func (app *Application) checkWindow() {
+	if app.pacer != nil {
+		app.pacer.SetActive(pointerOver(app.window)) // for scrolling and dragging
+	}
+	if !app.titleStyled { // the native window exists only once it has been shown
+		app.titleStyled = styleTitleBar(app.window)
+	}
+	if m := isMinimized(app.window); m != app.minimized {
+		app.minimized = m
+		app.syncRing()
+		app.refreshWindow()
 	}
 }
 
-// updateBlockedClicksCounter continuously updates the blocked clicks display
-func (app *Application) updateBlockedClicksCounter() {
-	ticker := time.NewTicker(500 * time.Millisecond) // Update every 500ms
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			if app.hook != nil {
-				count := app.hook.GetBlockedCount()
-				// Send the count to the UI update channel
-				select {
-				case app.updateChan <- count:
-				default:
-					// Don't block if channel is full
-				}
-			}
-		case <-app.shutdownChan:
-			// Graceful shutdown
-			return
+// refreshWindow shows the count and any new log entries. It draws nothing if both are
+// unchanged, or while the window is minimized.
+func (app *Application) refreshWindow() {
+	if app.minimized {
+		return // caught up once the window is back
+	}
+	if count := app.state.Blocked; count != app.shownBlocked {
+		if count > app.shownBlocked {
+			app.ring.Ripple()
 		}
+		app.shownBlocked = count
+		app.counter.SetValue(count)
+	}
+	if log := app.state.Log; !sameLog(log, app.shownLog) {
+		app.shownLog = log
+		app.activity.Show(log)
 	}
 }
 
-// handleUIUpdates safely handles UI updates from the main thread
-func (app *Application) handleUIUpdates() {
-	for count := range app.updateChan {
-		fyne.Do(func() {
-			// Animate if the count has increased
-			if count > app.lastBlockedCount {
-				originalSize := app.counterText.TextSize
-				anim := canvas.NewSizeAnimation(
-					fyne.NewSize(originalSize, originalSize),
-					fyne.NewSize(originalSize+10, originalSize+10),
-					time.Millisecond*100,
-					func(s fyne.Size) {
-						app.counterText.TextSize = s.Height
-						app.counterText.Refresh()
-					},
-				)
-				anim.AutoReverse = true
-				anim.Start()
-
-				// Update tray tooltip when count changes (only if protection is active)
-				if app.isRunning {
-					blockedCount := app.hook.GetBlockedCount()
-					tooltip := fmt.Sprintf("Click Guardian - Active\nBlocked clicks: %d", blockedCount)
-					systray.SetTooltip(tooltip)
-				}
-			}
-
-			app.lastBlockedCount = count
-			app.counterText.Text = fmt.Sprintf("%d", count)
-			app.counterText.Refresh()
-		})
-	}
-}
-
-// updateTrayTooltip updates the system tray tooltip with current status and blocked count
-func (app *Application) updateTrayTooltip() {
-	// Ensure this runs on the main thread
-	fyne.Do(func() {
-		if app.isRunning {
-			blockedCount := app.hook.GetBlockedCount()
-			tooltip := fmt.Sprintf("Click Guardian - Active\nBlocked clicks: %d", blockedCount)
-			systray.SetTooltip(tooltip)
-		} else {
-			systray.SetTooltip("Click Guardian - Inactive")
-		}
-	})
-}
-
-// onAutoStartChanged handles the auto-start checkbox state change
-func (app *Application) onAutoStartChanged(checked bool) {
-	if checked {
-		err := platform.EnableAutoStart()
-		if err != nil {
-			app.logger.Log("❌ Failed to enable auto-start: %v", err)
-		} else {
-			app.logger.Log("✅ Auto-start with Windows enabled")
-		}
-	} else {
-		err := platform.DisableAutoStart()
-		if err != nil {
-			app.logger.Log("❌ Failed to disable auto-start: %v", err)
-		} else {
-			app.logger.Log("✅ Auto-start with Windows disabled")
-		}
-	}
+// sameLog compares by the ends: entries are only added, dropped from the front or cleared.
+func sameLog(a, b []logger.Entry) bool {
+	return len(a) == len(b) && (len(a) == 0 || a[0].ID == b[0].ID && a[len(a)-1].ID == b[len(b)-1].ID && a[0].Time.Equal(b[0].Time))
 }

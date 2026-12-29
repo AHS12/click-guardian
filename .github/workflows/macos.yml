@@ -1,0 +1,112 @@
+name: macOS Build
+
+# Builds the universal app and its disk image, then on Apple silicon and on Intel installs
+# it from the disk image, starts it and takes a screenshot. Started by ci.yml and
+# release.yml, or by hand. The files, screenshots and logs are this run's artifacts.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: What to build, if not the commit that started this
+        type: string
+        default: ""
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # On Intel, as Apple silicon machines can take hours to get. The app is for both.
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Build
+        run: bash build/darwin/package.sh
+      # GitHub's Macs have no OpenGL with a graphics card, which the window asks for. This
+      # copy, only for the test, also takes one drawn by the processor.
+      - name: Open the window without a graphics card
+        continue-on-error: true # not known yet to work on these machines
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          module=github.com/go-gl/glfw/v3.4/glfw
+          cp -R "$(go list -m -f '{{.Dir}}' $module)" "$RUNNER_TEMP/glfw"
+          chmod -R u+w "$RUNNER_TEMP/glfw"
+          sed -i '' '/NSOpenGLPFAAccelerated/d' "$RUNNER_TEMP/glfw/glfw/src/nsgl_context.m"
+          cp go.mod "$RUNNER_TEMP/software.mod"
+          cp go.sum "$RUNNER_TEMP/software.sum"
+          go mod edit -replace "$module=$RUNNER_TEMP/glfw" "$RUNNER_TEMP/software.mod"
+          app="$RUNNER_TEMP/Click Guardian.app"
+          cp -R "dist/darwin/Click Guardian.app" "$app"
+          rm "$app/Contents/MacOS/click-guardian" # Go does not overwrite a universal program
+          # The window only works with a background program of its own version
+          version="$(sed -n 's/^VERSION=//p' build/build.conf | tr -d '\r')"
+          go build -modfile "$RUNNER_TEMP/software.mod" -ldflags "-X click-guardian/internal/version.Version=$version" -o "$app/Contents/MacOS/click-guardian" ./cmd/click-guardian
+          codesign --force --sign - "$app"
+          open --stderr "$PWD/out/app.log" "$app"
+          sleep 12
+          screencapture -x out/window.png
+          cat out/app.log
+          pgrep -lx click-guardian
+          "$app/Contents/Helpers/Click Guardian Background.app/Contents/MacOS/click-guardian-background" --close
+          CLICK_GUARDIAN_WINDOW=1 go test -modfile "$RUNNER_TEMP/software.mod" -count=1 -timeout 60s -v ./internal/gui/smooth
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-window-test
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-packages
+          path: dist/release/
+          if-no-files-found: error
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: apple-silicon
+            runner: macos-15
+          - system: intel
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-packages
+          path: dist
+      - name: Install from the disk image
+        run: |
+          set -euo pipefail
+          mount=$(hdiutil attach dist/*.dmg -nobrowse | tail -1 | awk -F'\t' '{print $NF}')
+          test -L "$mount/Applications"
+          cp -R "$mount/Click Guardian.app" /Applications/
+          hdiutil detach "$mount"
+          codesign --verify --deep --strict "/Applications/Click Guardian.app"
+      # The window needs OpenGL, which GitHub's Macs may not have. Only that may keep it from
+      # opening; the part that protects has to work regardless.
+      - name: Start it and take a screenshot
+        run: |
+          mkdir -p out
+          open --stderr "$PWD/out/app.log" "/Applications/Click Guardian.app"
+          sleep 15
+          screencapture -x out/screenshot.png || echo "No screenshot on this runner"
+          cat "$HOME/Library/Caches/ClickGuardian/crash.log" || true
+          cat out/app.log
+          pgrep -lx click-guardian || grep "Failed to find a suitable pixel format" out/app.log
+          pgrep -lf click-guardian-background
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-${{ matrix.system }}-test
+          path: out/

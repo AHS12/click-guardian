@@ -1,0 +1,45 @@
+name: CI
+
+# Every pull request: tests on each system first, then its packages, each installed and
+# started on a clean system. No system waits for another, as GitHub can be short of Macs.
+# A pull request that only changes documentation skips it all.
+on:
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "*.png"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-windows:
+    uses: ./.github/workflows/test.yml
+    with:
+      runner: windows-latest
+  windows:
+    needs: test-windows
+    uses: ./.github/workflows/windows.yml
+
+  # Intel, as Apple silicon machines can take hours to get
+  test-macos:
+    uses: ./.github/workflows/test.yml
+    with:
+      runner: macos-15-intel
+  macos:
+    needs: test-macos
+    uses: ./.github/workflows/macos.yml
+
+  test-linux:
+    uses: ./.github/workflows/test.yml
+    with:
+      runner: ubuntu-24.04
+  linux:
+    needs: test-linux
+    uses: ./.github/workflows/linux.yml

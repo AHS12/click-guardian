@@ -39,8 +39,7 @@ Click the **Settings** (gear icon) button to open the configuration window. The 
   - Higher values = stricter blocking
 
 - **Application Behavior:**
-  - **Minimize to system tray when closing:** If checked, closing the window will minimize the app to the tray instead of exiting.
-  - **Start with Windows:** If checked, Click Guardian will launch automatically when you start your computer.
+  - **Start with Windows** (or "when signing in"): starts Click Guardian when you sign in, and starts it again if it ever crashes.
 
 #### 🖱️ Buttons Tab
 
@@ -61,6 +60,14 @@ Select which mouse buttons you want to protect from accidental double-clicks. Yo
 - **Drag Fix Threshold:** Adjusts the sensitivity for detecting a "bouncing" switch release.
   - *Problem:* A faulty mouse switch might momentarily "release" while you are dragging a file.
   - *Solution:* This feature ignores that momentary release if you re-click immediately.
+
+**Scroll Wheel:**
+- **Block Scroll Jumps:** Turns on protection against a worn wheel that jumps the wrong way while you scroll. It is off at first.
+- **Scroll Delay:** How soon after a scroll a step in the other direction is blocked.
+  - Raise it if some jumps still get through.
+  - Lower it if scrolling feels late when you change direction.
+  - Blocked scrolls appear in the activity log, but not in the counter.
+  - Touchpads, sideways scrolling and very smooth wheels are left alone.
 
 **High Privilege Pause:**
 - **High Privilege Pause Duration:** Sets how long protection is paused after interacting with an Admin window.
@@ -103,7 +110,7 @@ This application uses low-level mouse hooks that may be detected by anti-cheat s
 ### Recommendations for Gamers:
 
 1. **Stop Protection Before Gaming**: Always disable Click Guardian before launching multiplayer games
-2. **Exit Completely**: Use "Quit Application" from the system tray rather than just minimizing
+2. **Exit Completely**: Use "Quit Click Guardian" from the system tray rather than just minimizing
 3. **Test in Single Player**: If unsure, test with single-player games first
 4. **Create Gaming Profile**: Consider using Windows Task Scheduler to automatically stop the service during gaming hours
 
@@ -131,8 +138,19 @@ While Click Guardian is legitimate accessibility software, its technical methods
 
 ## System Tray
 
-- When minimized, Click Guardian stays in your system tray.
-- Right-click the tray icon for quick access to start/stop protection or exit the app.
+- Closing the window leaves Click Guardian protecting in the system tray, using very little memory.
+- Click the tray icon to open the window, or right-click it to start or stop protection or to quit.
+
+---
+
+## Updates
+
+Open **About** (the *i* icon) and press **Check for Updates**. This is the only time Click
+Guardian goes online.
+
+- **Windows, installed with the setup program:** press **Update Now**. The app closes, updates
+  and opens again, with protection as it was.
+- **Everything else:** the button opens the download page.
 
 ---
 

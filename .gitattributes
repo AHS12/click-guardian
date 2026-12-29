@@ -1,0 +1,6 @@
+# Scripts that run on Linux and macOS need Unix line endings, also when checked out on Windows
+*.sh text eol=lf
+build/linux/** text eol=lf
+*.rules text eol=lf
+*.ico binary
+*.png binary

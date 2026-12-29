@@ -1,39 +1,24 @@
-//go:build !windows
+//go:build !windows && !linux && !(darwin && cgo)
 
 package hooks
 
 import (
-	"fmt"
+	"errors"
 	"time"
 )
 
 type unsupportedHook struct{}
 
-func newPlatformHook() MouseHook {
-	return &unsupportedHook{}
-}
+func newPlatformHook() MouseHook { return unsupportedHook{} }
 
-func (u *unsupportedHook) Start(delay time.Duration, logChan chan string) error {
-	logChan <- "❌ Mouse hooking is only supported on Windows."
-	return fmt.Errorf("mouse hooking not supported on this platform")
+func (unsupportedHook) Start(time.Duration, chan string) error {
+	return errors.New("mouse hooking is not supported on this system")
 }
-
-func (u *unsupportedHook) Stop() error {
-	return nil
-}
-
-func (u *unsupportedHook) GetBlockedCount() int {
-	return 0
-}
-
-func (u *unsupportedHook) ResetBlockedCount() {
-	// No-op
-}
-
-func (u *unsupportedHook) IsSupported() bool {
-	return false
-}
-
-func (u *unsupportedHook) SetProtectedButtons(buttons []string) {
-	// No-op on unsupported platforms
-}
+func (unsupportedHook) Stop() error                  { return nil }
+func (unsupportedHook) GetBlockedCount() int         { return 0 }
+func (unsupportedHook) ResetBlockedCount()           {}
+func (unsupportedHook) IsSupported() bool            { return false }
+func (unsupportedHook) SetProtectedButtons([]string) {}
+func (unsupportedHook) SetDragFix(bool, int, int)    {}
+func (unsupportedHook) SetScrollDelay(int)           {}
+func (unsupportedHook) Alive(time.Duration) bool     { return true }

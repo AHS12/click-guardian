@@ -20,6 +20,8 @@ type Config struct {
 	DragFix          bool     `json:"drag_fix"`
 	DragFixThreshold int      `json:"drag_fix_threshold"`
 	PauseDuration    int      `json:"pause_duration"` // Pause duration in seconds (1-5)
+	ScrollFix        bool     `json:"scroll_fix"`
+	ScrollDelayMs    int      `json:"scroll_delay_ms"`
 }
 
 // DefaultConfig returns a configuration with default values
@@ -35,6 +37,8 @@ func DefaultConfig() *Config {
 		DragFix:          false,
 		DragFixThreshold: 50,
 		PauseDuration:    3,
+		ScrollFix:        false,
+		ScrollDelayMs:    100,
 	}
 }
 
@@ -64,8 +68,15 @@ func ParseDelay(delayStr string) (int, error) {
 	return delayMs, nil
 }
 
+// Dir replaces the folder the configuration is kept in, for trying out a build without
+// touching the installed app's settings.
+var Dir string
+
 // GetConfigPath returns the path to the configuration file
 func GetConfigPath() (string, error) {
+	if Dir != "" {
+		return filepath.Join(Dir, "config.json"), os.MkdirAll(Dir, 0o755)
+	}
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("failed to get user config directory: %v", err)
@@ -100,7 +111,12 @@ func LoadConfig() *Config {
 		return DefaultConfig()
 	}
 
-	// Validate loaded config and use defaults for invalid values
+	config.Normalize()
+	return &config
+}
+
+// Normalize replaces missing and impossible values with the defaults.
+func (config *Config) Normalize() {
 	if config.DelayMs < 5 || config.DelayMs > 500 {
 		config.DelayMs = DefaultConfig().DelayMs
 	}
@@ -126,8 +142,9 @@ func LoadConfig() *Config {
 	if config.PauseDuration < 1 || config.PauseDuration > 5 {
 		config.PauseDuration = DefaultConfig().PauseDuration
 	}
-
-	return &config
+	if config.ScrollDelayMs < 20 || config.ScrollDelayMs > 500 {
+		config.ScrollDelayMs = DefaultConfig().ScrollDelayMs
+	}
 }
 
 // Save saves the configuration to file

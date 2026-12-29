@@ -1,10 +1,12 @@
+// scripts\release.ps1 writes version.h for each program, and manifest.xml.
+#include "version.h"
 #define ICON_ID 1
 
 ICON_ID ICON "app-icon.ico"
 
 1 VERSIONINFO
-FILEVERSION 1,0,5,0
-PRODUCTVERSION 1,0,5,0
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
 FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
 FILEFLAGS 0x1L
@@ -20,13 +22,13 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Click Guardian Project"
-            VALUE "FileDescription", "Click Guardian - Double-Click Protection"
-            VALUE "FileVersion", "1.0.5"
-            VALUE "InternalName", "click-guardian"
-            VALUE "LegalCopyright", "© 2025 Azizul hakim"
-            VALUE "OriginalFilename", "click-guardian.exe"
+            VALUE "FileDescription", DESCRIPTION
+            VALUE "FileVersion", VERSION_TEXT
+            VALUE "InternalName", PROGRAM
+            VALUE "LegalCopyright", "Azizul Hakim"
+            VALUE "OriginalFilename", PROGRAM ".exe"
             VALUE "ProductName", "Click Guardian"
-            VALUE "ProductVersion", "1.0.5"
+            VALUE "ProductVersion", VERSION_TEXT
             VALUE "Comments", "Prevents accidental double-clicks with configurable delay protection"
         END
     END
@@ -37,4 +39,4 @@ BEGIN
 END
 
 // Application manifest for Windows
-1 24 "app-manifest.xml"
+1 24 "manifest.xml"
