@@ -2,7 +2,17 @@
 
 What's new in each version.
 
-## 2.0.0
+## 2.0.1
+
+- On Linux, protection now starts after you enter your password. Before, the app could ask
+  for it again and again without ever starting
+  ([issue 29](https://github.com/AHS12/click-guardian/issues/29)).
+- While the app waits for permission on Linux and macOS, it says "Needs permission" instead
+  of "Failed to start".
+- On Linux, the log says so when no mouse was found, and gives the reason if protection
+  can't start.
+
+## 2.0.0 (29 December 2026)
 
 - Now for Windows, macOS and Linux.
 - A new window: a new look, smooth animations, and Settings and About as pages of their own.
