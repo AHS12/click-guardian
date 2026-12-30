@@ -18,6 +18,19 @@
   <a href="https://github.com/AHS12/click-guardian/releases"><img src="https://img.shields.io/github/v/release/AHS12/click-guardian" alt="Latest release"></a>
   <a href="https://github.com/AHS12/click-guardian/releases"><img src="https://img.shields.io/github/downloads/AHS12/click-guardian/total" alt="Downloads"></a>
   <a href="https://github.com/AHS12/click-guardian/actions/workflows/ci.yml"><img src="https://github.com/AHS12/click-guardian/actions/workflows/ci.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/AHS12/click-guardian/stargazers"><img src="https://img.shields.io/github/stars/AHS12/click-guardian" alt="Stars"></a>
+  <a href="LICENSE.txt"><img src="https://img.shields.io/github/license/AHS12/click-guardian" alt="GPL-3.0 license"></a>
+</p>
+
+<p align="center">
+  <a href="https://click-guardian.ahs12.xyz/download/"><img src="https://img.shields.io/badge/Windows-10%20and%2011-0078D6?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Ii8+PC9zdmc+" alt="Windows 10 and 11"></a>
+  <a href="https://click-guardian.ahs12.xyz/download/"><img src="https://img.shields.io/badge/macOS-Apple%20silicon%20and%20Intel-000000?logo=apple&logoColor=white" alt="macOS, Apple silicon and Intel"></a>
+  <a href="https://click-guardian.ahs12.xyz/download/"><img src="https://img.shields.io/badge/Linux-deb%20·%20rpm%20·%20Arch%20·%20AppImage-FCC624?logo=linux&logoColor=black" alt="Linux: deb, rpm, Arch and AppImage"></a>
+</p>
+
+<p align="center">
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white" alt="Go"></a>
+  <a href="https://fyne.io/"><img src="https://img.shields.io/badge/Fyne-2.8-0A7EC2?logo=fyne&logoColor=white" alt="Made with Fyne"></a>
 </p>
 
 <p align="center">

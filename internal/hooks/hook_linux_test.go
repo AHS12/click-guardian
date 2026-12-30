@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -160,5 +161,38 @@ func TestVirtualMouse(t *testing.T) {
 	}
 	if !h.Alive(time.Second) {
 		t.Error("not alive after stopping")
+	}
+}
+
+// TestUdevRule checks that the installed udev rule marks a mouse and /dev/uinput for the
+// person at the computer. The system gives access to what has the mark.
+func TestUdevRule(t *testing.T) {
+	if os.Getenv("CLICK_GUARDIAN_UDEV") == "" {
+		t.Skip("set CLICK_GUARDIAN_UDEV=1 to run this, with the rule installed")
+	}
+	mouse, err := makeMouse("Rule Test Mouse", mouseInfo{bus: 3, vendor: 0x1234, product: 0x5678, model: 1,
+		keys: []int{0x110, 0x111, 0x112}, rels: []int{relX, relY, relWheel}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mouse.Close()
+	time.Sleep(500 * time.Millisecond)
+	exec.Command("udevadm", "settle").Run()
+
+	devices := []string{"/dev/uinput"}
+	paths, _ := filepath.Glob("/sys/class/input/event*")
+	for _, p := range paths {
+		if name, _ := os.ReadFile(p + "/device/name"); string(bytes.TrimSpace(name)) == "Rule Test Mouse" {
+			devices = append(devices, "/dev/input/"+filepath.Base(p))
+		}
+	}
+	if len(devices) != 2 {
+		t.Fatal("the virtual mouse didn't appear")
+	}
+	for _, d := range devices {
+		out, err := exec.Command("udevadm", "info", "--query=property", "--name="+d).CombinedOutput()
+		if err != nil || !bytes.Contains(out, []byte(":uaccess:")) {
+			t.Errorf("%s isn't marked for access: %v\n%s", d, err, out)
+		}
 	}
 }

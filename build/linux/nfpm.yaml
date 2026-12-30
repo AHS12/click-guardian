@@ -26,8 +26,8 @@ contents:
     dst: "/usr/share/icons/hicolor"
     type: tree
   # Access to the mouse for the person at the computer
-  - src: "internal/background/60-click-guardian.rules"
-    dst: "/usr/lib/udev/rules.d/60-click-guardian.rules"
+  - src: "internal/background/70-click-guardian.rules"
+    dst: "/usr/lib/udev/rules.d/70-click-guardian.rules"
   - src: "build/linux/modules.conf"
     dst: "/usr/lib/modules-load.d/click-guardian.conf"
   - src: "LICENSE.txt"

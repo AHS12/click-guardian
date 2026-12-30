@@ -22,7 +22,7 @@ import (
 // Wayland and X11. If the program ends for any reason, the system gives the mouse back.
 //
 // It needs access to the mouse and to /dev/uinput, which the udev rule in
-// internal/background/60-click-guardian.rules gives the person sitting at the computer.
+// internal/background/70-click-guardian.rules gives the person sitting at the computer.
 
 const (
 	evSyn, evKey, evRel, evMsc = 0x00, 0x01, 0x02, 0x04
@@ -92,7 +92,14 @@ func (h *linuxHook) Start(delay time.Duration, logChan chan string) error {
 		return err
 	}
 	h.running = true
-	h.f.log("🎯 Protection active")
+	h.mu.Lock()
+	found := len(h.mice) > 0
+	h.mu.Unlock()
+	if found {
+		h.f.log("🎯 Protection active")
+	} else {
+		h.f.log("⚠️ No mouse was found. Touchpads and tablets aren't filtered. Protection begins when you connect a mouse")
+	}
 
 	h.ended.Add(1)
 	go func() { // mice plugged in later
