@@ -311,6 +311,8 @@ func (app *Application) showStatus() {
 		text = "Restarting..."
 	case app.state.Status == ipc.Active:
 		ring, text = components.RingActive, "Active"
+	case app.state.Status == ipc.Waiting:
+		text = "Needs permission"
 	case app.state.Status == ipc.Failed:
 		ring, text = components.RingFailed, "Failed to start"
 	}

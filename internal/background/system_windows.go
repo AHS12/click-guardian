@@ -8,11 +8,12 @@ import (
 
 	"click-guardian/internal/config"
 	"click-guardian/internal/ipc"
-	"click-guardian/internal/logger"
 	"click-guardian/pkg/platform"
 )
 
 const permissionHelp = "Windows did not allow the mouse to be filtered"
+
+const passwordHelp = "" // no password is asked for
 
 var procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
 
@@ -20,7 +21,7 @@ var procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewPro
 // program the user just clicked on: this one.
 func allowForeground(pid int) { procAllowSetForegroundWindow.Call(uintptr(pid)) }
 
-func askPermission(*logger.Logger) {}
+func askPermission() error { return nil }
 
 type realClock struct{}
 

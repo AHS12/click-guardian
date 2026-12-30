@@ -22,6 +22,7 @@ type Status string
 
 const (
 	Stopped Status = "stopped"
+	Waiting Status = "waiting" // for permission
 	Active  Status = "active"
 	Failed  Status = "failed" // asked to start, but could not
 )

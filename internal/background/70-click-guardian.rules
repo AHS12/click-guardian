@@ -1,4 +1,6 @@
 # Lets the person sitting at the computer run Click Guardian without root: it reads the
 # mouse (not the keyboard) and passes the clicks on through a virtual one.
+# The file's number matters: after 60-input-id.rules, which tells what is a mouse, and
+# before 73-seat-late.rules, which gives the access.
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"
 SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", TAG+="uaccess"

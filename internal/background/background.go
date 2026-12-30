@@ -33,6 +33,8 @@ const (
 	// While permission is missing, protection is tried again until it is given.
 	permissionRetry    = 3 * time.Second
 	permissionPatience = 5 * time.Minute
+	// Once the password is accepted, the system needs only a moment to give access.
+	permissionSettles = 15 * time.Second
 
 	// ExitFrozen is the exit code for ending a program that stopped working.
 	ExitFrozen = 3
@@ -54,6 +56,7 @@ type App struct {
 	savedBlocked  int
 	retryUntil    time.Time
 	retryAt       time.Time
+	asking        bool // the system is asking for the password
 
 	tasks    chan func()
 	ending   chan struct{}
@@ -205,22 +208,47 @@ func (app *App) protect(asked bool) {
 		app.status, app.retryUntil = ipc.Active, time.Time{}
 		app.saveProgress()
 	case errors.Is(err, hooks.ErrPermission):
-		app.status = ipc.Failed
+		app.status = ipc.Waiting
 		if !retrying {
-			app.log.Log("⚠️ %s", permissionHelp)
+			help := permissionHelp
+			if asked && passwordHelp != "" {
+				help = passwordHelp
+			}
+			app.log.Log("⚠️ %s", help)
 			app.retryUntil = now.Add(permissionPatience)
 		} else if now.After(app.retryUntil) {
 			app.log.Log("❌ Failed to start protection: %v", err)
-			app.retryUntil = time.Time{}
+			app.status, app.retryUntil = ipc.Failed, time.Time{}
 		}
 		app.retryAt = now.Add(permissionRetry)
-		if asked {
-			go askPermission(app.log)
+		if asked && passwordHelp != "" && !app.asking {
+			app.asking = true
+			go func() {
+				err := askPermission()
+				app.do(func() { app.permissionAnswered(err) })
+			}()
 		}
 	default:
 		app.log.Log("❌ Failed to start protection: %v", err)
 		app.status, app.retryUntil = ipc.Failed, time.Time{}
 	}
+}
+
+// permissionAnswered carries on after the system has asked for the password.
+func (app *App) permissionAnswered(err error) {
+	app.asking = false
+	if err != nil {
+		app.log.Log("❌ Permission was not set up: %v", err)
+	}
+	if app.status != ipc.Waiting && app.status != ipc.Failed { // stopped meanwhile
+		return
+	}
+	if err != nil {
+		app.status, app.retryUntil = ipc.Failed, time.Time{}
+		return
+	}
+	now := time.Now()
+	app.retryAt, app.retryUntil = now, now.Add(permissionSettles)
 }
 
 func (app *App) unprotect() {
@@ -407,7 +435,7 @@ func (app *App) serve(conn *ipc.Conn) {
 func (app *App) handle(m ipc.ToBackground) {
 	switch m.Command {
 	case ipc.Start:
-		if app.status != ipc.Active {
+		if app.status != ipc.Active && !(app.status == ipc.Waiting && app.asking) {
 			app.retryUntil = time.Time{}
 			app.protect(true)
 		}
