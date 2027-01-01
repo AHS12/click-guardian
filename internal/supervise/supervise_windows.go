@@ -149,6 +149,8 @@ func startSupervised() error {
 	return schtasks("/run", "/tn", name)
 }
 
+func launch() error { return run(BackgroundCommand()) }
+
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 }

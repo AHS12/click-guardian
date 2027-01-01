@@ -9,6 +9,20 @@ settings and the log. Closing the window ends it and frees its memory. Protectio
 - **Talking.** They exchange lines of JSON over a local socket in the user's cache folder
   (`internal/ipc`). Nothing listens on the network.
 - **Different versions.** After an update, the window replaces an older background program.
+- **On macOS** the background program is an app inside the app, and is opened as one. Started
+  as the window's child, it would ask for the Accessibility permission in the window's name.
+
+## Updating on macOS
+
+The window downloads the new version, unpacks it beside the app and checks it. Then it starts
+itself again as a helper without a window, and ends. The helper (`internal/update`):
+
+1. waits for the window to end, has the background program quit, and holds its lock;
+2. moves the old app aside and the new one into its place, and opens it;
+3. waits until the new window says that it works. If it doesn't within a minute, the old app is
+   put back and opened.
+
+The steps of the last update are in `update.log` in the cache folder.
 
 ## Starting again after a crash
 

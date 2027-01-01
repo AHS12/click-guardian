@@ -119,6 +119,31 @@ func startSupervised() error {
 	return launchctl("kickstart", domain()+"/"+label())
 }
 
+func launch() error {
+	command, err := BackgroundCommand()
+	if err != nil {
+		return err
+	}
+	if app, _, ok := strings.Cut(command[0], ".app/Contents/MacOS/"); ok && open("-g", app+".app") == nil {
+		return nil
+	}
+	return run(command, nil)
+}
+
+// OpenApp opens an app in front of the others.
+func OpenApp(app string, options ...string) error { return open("-F", app, options...) }
+
+// open starts an app the way Finder does. One that is started by another program asks for
+// the Accessibility permission in that program's name, and so under a different name than
+// when launchd starts it.
+func open(how, app string, options ...string) error {
+	args := append([]string{"-n", how, app, "--args"}, append(options, dataDir()...)...)
+	if out, err := exec.Command("/usr/bin/open", args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("open: %w: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
 func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 
 // Session identifies this run of the system: after a crash the program carries on where

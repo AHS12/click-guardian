@@ -32,8 +32,7 @@ var client = &http.Client{Timeout: 10 * time.Minute}
 // Release is a version newer than this one.
 type Release struct {
 	Version string
-	Page    string // where to download it by hand
-	Self    bool   // this copy of the app can install it by itself
+	Self    bool // this copy of the app can install it by itself
 
 	file asset
 	path string // once downloaded
@@ -56,7 +55,6 @@ func Check(current string) (*Release, error) {
 	defer body.Close()
 	var answer struct {
 		Tag    string  `json:"tag_name"`
-		Page   string  `json:"html_url"`
 		Assets []asset `json:"assets"`
 	}
 	if err := json.NewDecoder(body).Decode(&answer); err != nil {
@@ -74,7 +72,7 @@ func Check(current string) (*Release, error) {
 		return nil, nil
 	}
 
-	r := &Release{Version: newest.String(), Page: answer.Page}
+	r := &Release{Version: newest.String()}
 	system := map[string]string{"windows": "-windows-", "darwin": "-mac-", "linux": "-linux-"}[runtime.GOOS]
 	ready := false
 	for _, a := range answer.Assets {
@@ -139,11 +137,16 @@ func (r *Release) Install(protecting bool) error {
 	if r.path == "" {
 		return errors.New("nothing has been downloaded")
 	}
-	return install(r.path, protecting)
+	return install(r, protecting)
 }
 
 // Clean removes what an earlier update left behind.
 func Clean() {
+	cleanInstall()
+	cleanDownload()
+}
+
+func cleanDownload() {
 	if dir, err := folder(); err == nil {
 		os.RemoveAll(dir)
 	}

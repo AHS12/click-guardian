@@ -15,6 +15,7 @@ workflow again from Actions, with the tag and the system to build for.
 | Windows, for every user | `click-guardian-installer.msi` |
 | Windows, no installation | `click-guardian-vVERSION-windows-portable.zip` |
 | macOS 12 or later, Intel and Apple silicon | `click-guardian-VERSION-mac-universal.dmg` |
+| macOS, for the app to update itself | `click-guardian-VERSION-mac-universal.zip` |
 | Ubuntu 22.04, Debian 12 and later | `click-guardian-VERSION-linux-amd64.deb` |
 | Fedora | `click-guardian-VERSION-linux-x86_64.rpm` |
 | Arch | `click-guardian-VERSION-linux-x86_64.pkg.tar.zst` |
@@ -36,6 +37,14 @@ The Linux script lists what to install at its top.
 
 ## Not signed
 
-There is no code signing certificate, so Windows SmartScreen and macOS Gatekeeper warn when
-the app is first opened. On macOS, the Accessibility permission also has to be given again
-after each update, because macOS ties it to the signature.
+There is no paid code signing certificate, so Windows SmartScreen and macOS Gatekeeper warn
+when the app is first opened.
+
+## The certificate for macOS
+
+Mac releases are signed with a certificate of our own, so that macOS keeps the Accessibility
+permission after an update. [MAC_SIGNING.md](MAC_SIGNING.md) says how to make it and where it
+is kept.
+
+Without the secrets, the app is signed without a certificate, and the release shows a warning.
+Pull requests always are.

@@ -29,8 +29,7 @@ var (
 
 type darwinHook struct {
 	filtered
-	asked bool
-	done  chan struct{}
+	done chan struct{}
 }
 
 func newPlatformHook() MouseHook { return &darwinHook{} }
@@ -62,10 +61,6 @@ func (h *darwinHook) Start(delay time.Duration, logChan chan string) error {
 	switch <-result {
 	case C.cgTapOK:
 	case C.cgTapNoPermission:
-		if !h.asked { // the system's request, once
-			h.asked = true
-			C.cgAskPermission()
-		}
 		return ErrPermission
 	default:
 		return errors.New("macOS refused the event tap")
@@ -74,6 +69,9 @@ func (h *darwinHook) Start(delay time.Duration, logChan chan string) error {
 	h.f.log("🎯 Protection active")
 	return nil
 }
+
+// AskPermission shows the system's own request.
+func AskPermission() { C.cgAskPermission() }
 
 func (h *darwinHook) Stop() error {
 	if !h.running {

@@ -28,6 +28,8 @@ udevadm trigger --subsystem-match=input --subsystem-match=misc --action=change
 
 func allowForeground(int) {}
 
+func requestPermission(bool) {} // askPermission does it
+
 func keepOutV1(bool) error { return nil } // it was for Windows only
 
 // askPermission installs the udev rule, for the AppImage. The system asks for the

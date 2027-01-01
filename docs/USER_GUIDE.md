@@ -150,7 +150,9 @@ Guardian goes online.
 
 - **Windows, installed with the setup program:** press **Update Now**. The app closes, updates
   and opens again, with protection as it was.
-- **Everything else:** the button opens the download page.
+- **macOS:** the same, if Click Guardian is in Applications and you may change what is in there.
+  If the new version doesn't work, the old one comes back by itself.
+- **Everything else:** the button opens the website's download page.
 
 ---
 

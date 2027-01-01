@@ -28,7 +28,7 @@ func serve(t *testing.T, tag, digest string, names ...string) {
 		assets = append(assets, map[string]string{"name": n, "browser_download_url": server.URL + "/file", "digest": digest})
 	}
 	mux.HandleFunc("/latest", func(w http.ResponseWriter, _ *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "html_url": "https://example.test/page", "assets": assets})
+		json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "assets": assets})
 	})
 	mux.HandleFunc("/file", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, content) })
 }
@@ -39,7 +39,7 @@ func files(version string) []string {
 	case "windows":
 		return []string{fileName(version)}
 	case "darwin":
-		return []string{"click-guardian-" + version + "-mac-universal.dmg"}
+		return []string{"click-guardian-" + version + "-mac-universal.dmg", fileName(version)}
 	}
 	return []string{"click-guardian-" + version + "-linux-amd64.deb"}
 }
@@ -75,7 +75,7 @@ func TestCheck(t *testing.T) {
 }
 
 func TestDownload(t *testing.T) {
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS == "linux" {
 		t.Skip("only opens the download page")
 	}
 	good := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(content)))

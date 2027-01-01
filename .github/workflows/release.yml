@@ -55,6 +55,9 @@ jobs:
     uses: ./.github/workflows/macos.yml
     with:
       ref: ${{ needs.check.outputs.tag }}
+    secrets:
+      MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+      MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
   linux:
     needs: check
     if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'linux' }}

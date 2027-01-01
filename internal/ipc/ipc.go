@@ -182,3 +182,13 @@ func Lock(wait time.Duration) (release func(), err error) {
 		}
 	}
 }
+
+// CloseRunning asks a running background program to quit and waits for it. No other can
+// start until release is called.
+func CloseRunning(wait time.Duration) (release func(), err error) {
+	if conn, err := Dial(); err == nil {
+		defer conn.Close()
+		conn.Send(ToBackground{Command: QuitApp})
+	}
+	return Lock(wait)
+}

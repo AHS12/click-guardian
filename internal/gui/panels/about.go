@@ -20,14 +20,16 @@ import (
 const (
 	website   = "https://click-guardian.ahs12.xyz/"
 	docs      = "https://click-guardian.ahs12.xyz/docs/"
+	downloads = "https://click-guardian.ahs12.xyz/download/"
 	source    = "https://github.com/AHS12/click-guardian"
 	portfolio = "https://www.ahs12.xyz/"
 )
 
 // AboutCallbacks are what an update needs from the window.
 type AboutCallbacks struct {
-	Protecting func() bool // protection is on
+	Protecting func() bool // protection is on, or waits for permission
 	Quit       func()      // ends the window
+	Failed     bool        // an update was just undone
 }
 
 // About builds the about page.
