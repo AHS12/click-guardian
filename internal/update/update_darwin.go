@@ -31,10 +31,6 @@ const (
 	reportWithin = time.Minute
 )
 
-func fileName(version string) string {
-	return "click-guardian-" + version + "-mac-universal.zip"
-}
-
 // installed returns the app this program runs from.
 func installed() (string, error) {
 	exe, err := os.Executable()

@@ -8,10 +8,6 @@ import (
 	"syscall"
 )
 
-func fileName(version string) string {
-	return "click-guardian-" + version + "-windows-setup.exe"
-}
-
 // canInstall reports whether the setup program installed this copy, which left its
 // uninstaller. The MSI needs an administrator, and a copy from the zip isn't installed.
 func canInstall() bool {

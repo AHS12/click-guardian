@@ -21,9 +21,12 @@ Ask before each push, merge and publish.
    doesn't show that the window looks right.
 6. **Publish.** After the merge, publish a GitHub release on `main` with the tag `vVERSION`.
    The **Release** workflow stops if the tag and the version differ.
-7. **Afterwards.** Check that every file in `docs/RELEASE_BUILD.md` is attached. If one
+7. **Sign.** When the files are attached, ask the user to run `go run ./cmd/sign-release VERSION`
+   in the repository. Don't run it or read the keys yourself. Without it, the app can't update
+   itself to this version. See [docs/UPDATE_SIGNING.md](../../../docs/UPDATE_SIGNING.md).
+8. **Afterwards.** Check that every file in `docs/RELEASE_BUILD.md` is attached. If one
    system failed, fix it and run the workflow again from Actions with the tag and that system.
-   It builds the tag, so a fix in the code needs a new version.
+   It builds the tag, so a fix in the code needs a new version. Then step 7 again.
 
 The files aren't signed, and nobody can test real clicks on macOS in CI. Say so in the
 release notes until that changes.

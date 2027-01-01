@@ -50,7 +50,7 @@ Modelled on the updater of easy-props and Wails v3, but with a helper of our own
 Fyne, and has two programs that must both close first.
 
 - [x] Attach `click-guardian-VERSION-mac-universal.zip` to releases, beside the disk image.
-- [x] Download, check the SHA-256 from GitHub, and unpack beside the installed app, refusing
+- [x] Download, check the SHA-256 from the signed list, and unpack beside the installed app, refusing
       links and paths that lead outside. Check the signature, and that both programs start and
       report the new version.
 - [x] The helper waits for the window to end, asks the background program to quit, and holds
@@ -62,7 +62,10 @@ Fyne, and has two programs that must both close first.
       macOS's temporary copy, or from a folder that can't be written to.
 - [x] Otherwise, and on Linux, the button opens the website's download page, at the right system.
 
-Windows keeps its updater as it is. Updating the Linux AppImage from inside the app is for a
+- [x] Updates on Windows and macOS need a list signed with a key that isn't on GitHub. See
+      [UPDATE_SIGNING.md](UPDATE_SIGNING.md). Azizul makes the keys.
+
+Apart from that signature, Windows keeps its updater as it is. Updating the Linux AppImage from inside the app is for a
 later version.
 
 ## Step 4: check and release

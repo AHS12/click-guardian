@@ -42,6 +42,11 @@ jobs:
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
           bash scripts/check-version.sh "$TAG"
+      # Older versions don't have the file
+      - name: The app needs the public keys that it checks updates with
+        run: |
+          keys=internal/update/keys.txt
+          [ ! -e $keys ] || grep -qE '^[A-Za-z0-9+/]{43}=' $keys || { echo "::error file=$keys::No keys. See docs/UPDATE_SIGNING.md"; exit 1; }
 
   windows:
     needs: check

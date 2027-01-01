@@ -1,6 +1,7 @@
 package panels
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"runtime"
@@ -98,8 +99,20 @@ func (u *updates) install(r *update.Release) {
 			return
 		}
 		fyne.LogError("Could not update", err)
+		if errors.Is(err, update.ErrNotGenuine) {
+			u.refused()
+			return
+		}
 		u.failed()
 	})
+}
+
+// refused doesn't offer the download page, which would lead to the same file.
+func (u *updates) refused() {
+	u.busy = false
+	u.release = nil
+	u.say("Could not verify the update, so it was not installed.")
+	u.button.Set(components.IconUpdate, "Check for Updates", style.Raised)
 }
 
 // failed leaves the update to the user.
