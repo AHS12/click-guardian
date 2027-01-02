@@ -2,6 +2,18 @@
 
 What's new in each version.
 
+## 2.0.2
+
+- On a Mac, the app now updates itself: open About, press Check for Updates, then Update Now.
+  If the new version doesn't work, the old one comes back.
+- On a Mac, updates should no longer make you allow the app under Accessibility again
+  ([issue 32](https://github.com/AHS12/click-guardian/issues/32)). Install this version by
+  hand, and allow it one last time.
+- On a Mac, if the permission is missing, pressing Start clears the old entry and asks again.
+- On Windows and macOS, the app checks that an update really comes from Click Guardian before it
+  installs it.
+- Where the app can't update itself, the button now opens the download page on the website.
+
 ## 2.0.1
 
 - On Linux, protection now starts after you enter your password. Before, the app could ask
