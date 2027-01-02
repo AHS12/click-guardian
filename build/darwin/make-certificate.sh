@@ -29,7 +29,7 @@ END
     cd "$work"
     openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -config config \
         -keyout key.pem -out certificate.pem 2> /dev/null
-    openssl rand -hex 24 | tr -d '\n' > password
+    openssl rand -hex 24 | tr -d '\r\n' > password
     # macOS can't read the newer encryption that OpenSSL 3 uses by default
     openssl pkcs12 -export -name "Click Guardian" -inkey key.pem -in certificate.pem \
         -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 -passout file:password -out sign.p12

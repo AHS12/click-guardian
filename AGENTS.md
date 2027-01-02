@@ -36,7 +36,7 @@ each, and how the system starts protection again after a crash (`internal/superv
 - `internal/gui/style` holds every colour and the animations, `components` the widgets, and
   `panels` the pages.
 - `build/` holds each system's packages, and `third_party/` a changed copy of the tray library.
-- `cmd/sign-release` is a tool for the maintainer and not part of the app
+- `cmd/sign-release` signs a release in CI and is not part of the app
   ([docs/UPDATE_SIGNING.md](docs/UPDATE_SIGNING.md)).
 
 ## Rules that are easy to break

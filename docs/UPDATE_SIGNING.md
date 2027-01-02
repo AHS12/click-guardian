@@ -1,12 +1,12 @@
 # The signature for updates
 
-How the app knows that an update comes from the maintainer, how to make the keys, and how to
-sign a release. It is free, and the same for Windows and macOS.
+How the app knows that an update comes from the maintainer, and how to
+set it up. It is free, and the same for Windows and macOS.
 
 ## How it works
 
-There is a private key, which only the maintainer has, and a public key, which is in the app.
-Each release gets a small list, `click-guardian-VERSION-update.txt`:
+There is a private key, which only the maintainer and the release workflow have, and a public
+key, which is in the app. Each release gets a small list, `click-guardian-VERSION-update.txt`:
 
 ```
 Click Guardian update 2.0.2
@@ -19,55 +19,40 @@ Before it installs anything, the app checks that one of its public keys fits the
 that the list is for the version it was offered, and that the file matches its SHA-256. If not,
 it installs nothing and says so.
 
-The private key isn't on GitHub. So someone who gets into the GitHub account can replace a file,
-but can't make installed apps accept it. Turn on two-factor authentication there anyway: people
-who download by hand get no such check.
+The release workflow signs with the private key from GitHub's secrets, so nobody has to do
+anything for a release. Someone who can only replace a release's files can't make installed apps
+accept them. Someone who takes over the GitHub account could, so turn on two-factor
+authentication there.
 
 | | This signature | [The certificate for macOS](MAC_SIGNING.md) |
 |---|---|---|
 | Checked by | The app, before it updates | macOS, and the app before it updates |
 | For | Windows and macOS | macOS |
 | Keeps the Accessibility permission | No | Yes |
-| Kept in | The maintainer's computer | GitHub's secrets |
 
 It protects updates from the first version that has the public key, 2.0.2, and not the update
 to it. Linux has no update from inside the app yet.
 
-## Make the keys, once
+## Set it up, once
 
-From the repository's folder:
-
-```powershell
-go run ./cmd/sign-release --new-keys
-```
-
-It puts two private keys into `click-guardian-signing` in your user folder, and the public ones
-into `internal/update/keys.txt`. Commit that file: a release without it stops before it builds.
-
-- `update-key.txt` signs every release.
-- `update-key-spare.txt` is for when the first is lost or stolen. Keep it somewhere else, such
-  as a USB stick, and not on the computer.
-
-Back both up. Never put them in this repository, GitHub's secrets, a chat or an email.
-
-## Sign a release
-
-After the **Release** workflow has attached the files, from an up-to-date `main`:
+This makes the keys and the certificate for macOS, and gives them to GitHub. In PowerShell, from
+the repository's folder:
 
 ```powershell
-go run ./cmd/sign-release 2.0.2
+& "C:\Program Files\Git\bin\bash.exe" scripts/setup-signing.sh
 ```
 
-It downloads the two files from the release, signs their fingerprints, and adds the list to the
-release. It needs GitHub's `gh`, signed in.
+Then commit `internal/update/keys.txt`, which has the public keys. A release without them, or
+without the secret `UPDATE_SIGN_KEY`, stops before it builds.
 
-It signs what is on GitHub at that moment, so run it soon after the workflow ends. Until then the
-app shows the new version, but only offers the download page. If the workflow runs again for
-Windows or macOS, sign again: the files are different ones.
+The private files are in `click-guardian-signing` in your user folder. Keep a copy somewhere
+safe, as GitHub can't give them back. Never put them in this repository, a chat or an email.
+`update-key-spare.txt` is for when the first key is stolen.
 
 ## If a key is lost or stolen
 
-- **Lost:** sign with the other one, by adding `--spare` before the version.
-- **Stolen:** replace its line in `internal/update/keys.txt` with a new key's, and sign that
-  release with the spare. Apps that haven't updated yet still accept the stolen key.
-- **Both lost:** make new ones. Everyone has to download the next version by hand.
+- **Your copy is lost:** GitHub still signs releases. Only the copy is gone.
+- **Stolen:** put the spare into the secret `UPDATE_SIGN_KEY`, and replace the stolen key's line
+  in `internal/update/keys.txt` with a new key's. Apps that haven't updated yet still accept the
+  stolen one.
+- **Both lost, on GitHub too:** make new ones. Everyone has to download the next version by hand.

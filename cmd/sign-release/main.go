@@ -1,9 +1,10 @@
-// sign-release is for the maintainer, and not part of the app. It signs the list that the
-// app checks an update against. See docs/UPDATE_SIGNING.md. Windows asks for an
+// sign-release is for the release workflow, and not part of the app. It signs the list that
+// the app checks an update against. See docs/UPDATE_SIGNING.md. Windows asks for an
 // administrator to run a program with "update" in its name, so this one has none.
 //
 //	go run ./cmd/sign-release --new-keys   makes the keys, once
-//	go run ./cmd/sign-release 2.0.2        signs a release and adds the list to it
+//	go run ./cmd/sign-release 2.0.2        signs a release and adds the list to it,
+//	                                       with the key in UPDATE_SIGN_KEY
 package main
 
 import (
@@ -28,13 +29,13 @@ const (
 	publicKeys = "internal/update/keys.txt"
 	mainKey    = "update-key.txt"
 	spareKey   = "update-key-spare.txt"
+	secret     = "UPDATE_SIGN_KEY"
 )
 
 func main() {
 	home, _ := os.UserHomeDir()
-	folder := flag.String("folder", filepath.Join(home, "click-guardian-signing"), "where the private keys are")
+	folder := flag.String("folder", filepath.Join(home, "click-guardian-signing"), "where to put the private keys")
 	newKeys := flag.Bool("new-keys", false, "make the keys")
-	spare := flag.Bool("spare", false, "sign with the spare key")
 	flag.Parse()
 
 	var err error
@@ -42,11 +43,7 @@ func main() {
 	case *newKeys && flag.NArg() == 0:
 		err = makeKeys(*folder)
 	case !*newKeys && flag.NArg() == 1:
-		name := mainKey
-		if *spare {
-			name = spareKey
-		}
-		err = sign(strings.TrimPrefix(flag.Arg(0), "v"), filepath.Join(*folder, name))
+		err = sign(strings.TrimPrefix(flag.Arg(0), "v"), os.Getenv(secret))
 	default:
 		err = errors.New("give a version like 2.0.2, or --new-keys")
 	}
@@ -89,14 +86,11 @@ func makeKeys(folder string) error {
 	return nil
 }
 
-func sign(version, keyFile string) error {
-	text, err := os.ReadFile(keyFile)
-	if err != nil {
-		return err
-	}
-	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(text)))
+func sign(version, text string) error {
+	os.Unsetenv(secret) // gh doesn't need it
+	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(text))
 	if err != nil || len(seed) != ed25519.SeedSize {
-		return fmt.Errorf("%s is not a key", keyFile)
+		return fmt.Errorf("%s holds no key", secret)
 	}
 	key := ed25519.NewKeyFromSeed(seed)
 

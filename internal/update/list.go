@@ -13,7 +13,7 @@ import (
 )
 
 // Each release has a list with the fingerprints of the files that the app installs by
-// itself, signed on the maintainer's computer. So a file that someone else puts on GitHub
+// itself, signed by the release workflow. So a file that someone else puts on GitHub
 // is not installed. cmd/sign-release makes the list; docs/UPDATE_SIGNING.md explains it.
 
 //go:embed keys.txt

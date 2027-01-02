@@ -40,26 +40,12 @@ can only be seen on a Mac: see "Test it" below.
 
 ## Make it, once
 
-In PowerShell on Windows, with Git installed:
+`scripts/setup-signing.sh` makes it and gives it to GitHub, together with the keys for updates.
+[UPDATE_SIGNING.md](UPDATE_SIGNING.md#set-it-up-once) has the command. It puts the certificate,
+its password and the text for GitHub into `click-guardian-signing` in your user folder.
 
-```powershell
-& "C:\Program Files\Git\bin\bash.exe" -lc 'mkdir -p ~/click-guardian-signing && cd ~/click-guardian-signing && bash /k/Projects/click-guardian/build/darwin/make-certificate.sh'
-```
-
-On a Mac or Linux, run `build/darwin/make-certificate.sh` from an empty folder outside this
-repository. It makes three files, and doesn't replace existing ones.
-
-Then give the certificate and its password to GitHub:
-
-```powershell
-& "C:\Program Files\Git\bin\bash.exe" -lc 'gh secret set MAC_SIGN_P12 --repo AHS12/click-guardian < ~/click-guardian-signing/click-guardian-sign.p12.base64.txt'
-```
-
-```powershell
-& "C:\Program Files\Git\bin\bash.exe" -lc 'gh secret set MAC_SIGN_PASSWORD --repo AHS12/click-guardian < ~/click-guardian-signing/click-guardian-sign.password.txt'
-```
-
-`gh secret list --repo AHS12/click-guardian` shows that both are there, but not what they hold.
+`gh secret list --repo AHS12/click-guardian` shows that the secrets are there, but not what they
+hold.
 
 ## Where it is kept
 
