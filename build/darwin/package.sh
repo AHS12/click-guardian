@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds the universal app and its disk image into dist/release. Runs on a Mac with
-# Xcode's command line tools and Go.
+# Builds the universal app, its disk image, and the zip that the app updates itself from,
+# into dist/release. Runs on a Mac with Xcode's command line tools and Go.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -38,11 +38,12 @@ sed "s/@VERSION@/$VERSION/" build/darwin/Info.plist > "$app/Contents/Info.plist"
 sed "s/@VERSION@/$VERSION/" build/darwin/Background-Info.plist > "$helper/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" "$helper/Contents/Info.plist"
 
-# Signed without a certificate, which Apple silicon needs at the least. The inner app first.
-xattr -cr "$app"
-codesign --force --sign - "$helper"
-codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
+bash build/darwin/sign.sh "$app"
+
+# Without extra attributes, which would add files to the app and break its signature
+zip="$PWD/$out/click-guardian-$VERSION-mac-universal.zip"
+rm -f "$zip"
+(cd "$work" && zip -qryX "$zip" "Click Guardian.app")
 
 staging="$work/dmg"
 mkdir -p "$staging"

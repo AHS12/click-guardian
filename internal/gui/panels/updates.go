@@ -1,8 +1,10 @@
 package panels
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
+	"runtime"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -29,6 +31,9 @@ func newUpdates(cb AboutCallbacks) fyne.CanvasObject {
 	u.text.TextSize = 13
 	u.text.Alignment = fyne.TextAlignCenter
 	u.button = components.NewActionButton(components.IconUpdate, "Check for Updates", style.Raised, u.tapped)
+	if cb.Failed {
+		u.failed()
+	}
 	return container.New(layout.NewCustomPaddedVBoxLayout(6), container.NewCenter(u.button), u.text)
 }
 
@@ -52,7 +57,7 @@ func (u *updates) tapped() {
 		u.say("Downloading...")
 		go u.install(u.release)
 	default:
-		if page, err := url.Parse(u.release.Page); err == nil {
+		if page, err := url.Parse(downloadPage()); err == nil {
 			fyne.CurrentApp().OpenURL(page)
 		}
 	}
@@ -94,9 +99,34 @@ func (u *updates) install(r *update.Release) {
 			return
 		}
 		fyne.LogError("Could not update", err)
-		u.busy = false
-		r.Self = false // by hand, then
-		u.say("Could not update. Please download it instead.")
-		u.button.Set(components.IconUpdate, "Open Download Page", style.Green)
+		if errors.Is(err, update.ErrNotGenuine) {
+			u.refused()
+			return
+		}
+		u.failed()
 	})
+}
+
+// refused doesn't offer the download page, which would lead to the same file.
+func (u *updates) refused() {
+	u.busy = false
+	u.release = nil
+	u.say("Could not verify the update, so it was not installed.")
+	u.button.Set(components.IconUpdate, "Check for Updates", style.Raised)
+}
+
+// failed leaves the update to the user.
+func (u *updates) failed() {
+	u.busy = false
+	u.release = &update.Release{}
+	u.say("Could not update. Please download it instead.")
+	u.button.Set(components.IconUpdate, "Open Download Page", style.Green)
+}
+
+// downloadPage is the website's page, at the part for this system.
+func downloadPage() string {
+	if runtime.GOOS == "darwin" {
+		return downloads + "#macos"
+	}
+	return downloads + "#" + runtime.GOOS
 }

@@ -8,10 +8,6 @@ import (
 	"syscall"
 )
 
-func fileName(version string) string {
-	return "click-guardian-" + version + "-windows-setup.exe"
-}
-
 // canInstall reports whether the setup program installed this copy, which left its
 // uninstaller. The MSI needs an administrator, and a copy from the zip isn't installed.
 func canInstall() bool {
@@ -25,13 +21,15 @@ func canInstall() bool {
 
 // install runs the setup program, which closes this one when it is ready. If it can't
 // start or gives up early, this one is still there to say so.
-func install(path string, protecting bool) error {
+func install(r *Release, protecting bool) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return installer(path, filepath.Dir(exe), protecting).Run()
+	return installer(r.path, filepath.Dir(exe), protecting).Run()
 }
+
+func cleanInstall() {}
 
 func installer(path, folder string, protecting bool) *exec.Cmd {
 	options := "/S /UPDATE"

@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white" alt="Go"></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26"></a>
   <a href="https://fyne.io/"><img src="https://img.shields.io/badge/Fyne-2.8-0A7EC2?logo=fyne&logoColor=white" alt="Made with Fyne"></a>
 </p>
 

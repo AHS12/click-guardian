@@ -57,6 +57,7 @@ type App struct {
 	retryUntil    time.Time
 	retryAt       time.Time
 	asking        bool // the system is asking for the password
+	requested     bool // the system's own request has been shown
 
 	tasks    chan func()
 	ending   chan struct{}
@@ -221,6 +222,10 @@ func (app *App) protect(asked bool) {
 			app.status, app.retryUntil = ipc.Failed, time.Time{}
 		}
 		app.retryAt = now.Add(permissionRetry)
+		if asked || !app.requested {
+			app.requested = true
+			go requestPermission(asked)
+		}
 		if asked && passwordHelp != "" && !app.asking {
 			app.asking = true
 			go func() {

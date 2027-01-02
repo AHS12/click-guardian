@@ -10,6 +10,11 @@ on:
         description: What to build, if not the commit that started this
         type: string
         default: ""
+    secrets: # without them the app is signed without a certificate
+      MAC_SIGN_P12:
+        required: false
+      MAC_SIGN_PASSWORD:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -28,7 +33,23 @@ jobs:
         with:
           go-version: "1.26.x"
       - name: Build
-        run: bash build/darwin/package.sh
+        env:
+          MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+          MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
+        run: |
+          [ -n "$MAC_SIGN_P12" ] || echo "::warning::Signed without a certificate, so macOS forgets the Accessibility permission with this version"
+          bash build/darwin/package.sh
+      - name: The zip has to hold the same app, still signed
+        run: |
+          set -euo pipefail
+          unzip -q dist/release/*.zip -d "$RUNNER_TEMP/zip"
+          codesign --verify --deep --strict "$RUNNER_TEMP/zip/Click Guardian.app"
+          diff -r "$RUNNER_TEMP/zip/Click Guardian.app" "dist/darwin/Click Guardian.app"
+      # macOS keeps the permission if the new version meets the requirement of the old one
+      - name: A new version has to count as the same app
+        run: bash build/darwin/test-signature.sh
+      - name: Update the installed app, and undo an update that doesn't work
+        run: bash build/darwin/test-update.sh
       # GitHub's Macs have no OpenGL with a graphics card, which the window asks for. This
       # copy, only for the test, also takes one drawn by the processor.
       - name: Open the window without a graphics card
@@ -49,7 +70,7 @@ jobs:
           # The window only works with a background program of its own version
           version="$(sed -n 's/^VERSION=//p' build/build.conf | tr -d '\r')"
           go build -modfile "$RUNNER_TEMP/software.mod" -ldflags "-X click-guardian/internal/version.Version=$version" -o "$app/Contents/MacOS/click-guardian" ./cmd/click-guardian
-          codesign --force --sign - "$app"
+          bash build/darwin/sign.sh "$app"
           open --stderr "$PWD/out/app.log" "$app"
           sleep 12
           screencapture -x out/window.png

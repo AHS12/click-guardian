@@ -32,17 +32,16 @@ var client = &http.Client{Timeout: 10 * time.Minute}
 // Release is a version newer than this one.
 type Release struct {
 	Version string
-	Page    string // where to download it by hand
-	Self    bool   // this copy of the app can install it by itself
+	Self    bool // this copy of the app can install it by itself
 
 	file asset
+	list asset  // the signed list, see ReadList
 	path string // once downloaded
 }
 
 type asset struct {
-	Name   string `json:"name"`
-	URL    string `json:"browser_download_url"`
-	Digest string `json:"digest"`
+	Name string `json:"name"`
+	URL  string `json:"browser_download_url"`
 }
 
 // Check returns the newest release, or nil if the current version is up to date.
@@ -56,7 +55,6 @@ func Check(current string) (*Release, error) {
 	defer body.Close()
 	var answer struct {
 		Tag    string  `json:"tag_name"`
-		Page   string  `json:"html_url"`
 		Assets []asset `json:"assets"`
 	}
 	if err := json.NewDecoder(body).Decode(&answer); err != nil {
@@ -74,28 +72,32 @@ func Check(current string) (*Release, error) {
 		return nil, nil
 	}
 
-	r := &Release{Version: newest.String(), Page: answer.Page}
+	r := &Release{Version: newest.String()}
 	system := map[string]string{"windows": "-windows-", "darwin": "-mac-", "linux": "-linux-"}[runtime.GOOS]
 	ready := false
 	for _, a := range answer.Assets {
 		ready = ready || strings.Contains(a.Name, system)
-		if a.Name == fileName(r.Version) {
+		switch a.Name {
+		case fileName(r.Version):
 			r.file = a
+		case ListName(r.Version):
+			r.list = a
 		}
 	}
 	if !ready { // the files are added some minutes after a release is published
 		return nil, nil
 	}
-	r.Self = r.file.URL != "" && canInstall()
+	// The list is added by hand, so it may come later. Until then, people can still download.
+	r.Self = r.file.URL != "" && r.list.URL != "" && canInstall()
 	return r, nil
 }
 
-// Download fetches the new version and checks it against the fingerprint that GitHub
-// lists for it. progress gets the part that has arrived, from 0 to 1.
+// Download fetches the new version and checks it against the fingerprint in the signed
+// list. progress gets the part that has arrived, from 0 to 1.
 func (r *Release) Download(progress func(float64)) error {
-	want, ok := strings.CutPrefix(r.file.Digest, "sha256:")
-	if !ok {
-		return errors.New("GitHub lists no fingerprint for the file")
+	want, err := r.fingerprint()
+	if err != nil {
+		return err
 	}
 	dir, err := folder()
 	if err != nil {
@@ -126,10 +128,34 @@ func (r *Release) Download(progress func(float64)) error {
 	}
 	if got := hex.EncodeToString(hash.Sum(nil)); !strings.EqualFold(got, want) {
 		os.Remove(path)
-		return errors.New("the file does not match its fingerprint")
+		return fmt.Errorf("%w: the file does not match its fingerprint", ErrNotGenuine)
 	}
 	r.path = path
 	return nil
+}
+
+// fingerprint returns the file's SHA-256 from the signed list.
+func (r *Release) fingerprint() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	body, _, err := get(ctx, r.list.URL)
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	list, err := io.ReadAll(io.LimitReader(body, 64<<10))
+	if err != nil {
+		return "", err
+	}
+	sums, err := ReadList(list, r.Version, keys)
+	if err != nil {
+		return "", err
+	}
+	sum := sums[fileName(r.Version)]
+	if sum == "" {
+		return "", fmt.Errorf("%w: the list does not have the file", ErrNotGenuine)
+	}
+	return sum, nil
 }
 
 // Install replaces this app with the downloaded version, which then opens by itself. The
@@ -139,11 +165,16 @@ func (r *Release) Install(protecting bool) error {
 	if r.path == "" {
 		return errors.New("nothing has been downloaded")
 	}
-	return install(r.path, protecting)
+	return install(r, protecting)
 }
 
 // Clean removes what an earlier update left behind.
 func Clean() {
+	cleanInstall()
+	cleanDownload()
+}
+
+func cleanDownload() {
 	if dir, err := folder(); err == nil {
 		os.RemoveAll(dir)
 	}

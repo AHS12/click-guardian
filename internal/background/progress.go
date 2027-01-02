@@ -110,13 +110,7 @@ func Prepare(o Options) (release func(), err error) {
 
 // CloseRunning asks a running background program to quit and waits for it.
 func CloseRunning() {
-	conn, err := ipc.Dial()
-	if err != nil {
-		return
-	}
-	conn.Send(ipc.ToBackground{Command: ipc.QuitApp})
-	defer conn.Close()
-	if release, err := ipc.Lock(5 * time.Second); err == nil {
+	if release, err := ipc.CloseRunning(5 * time.Second); err == nil {
 		release()
 	}
 }

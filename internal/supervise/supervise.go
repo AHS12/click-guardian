@@ -84,8 +84,11 @@ func Launch() error {
 	if IsEnabled() && LaunchSupervised() == nil {
 		return nil
 	}
-	return run(BackgroundCommand())
+	return launch()
 }
+
+// Start starts a program that carries on when this one ends.
+func Start(command ...string) error { return run(command, nil) }
 
 // LaunchSupervised has the system start the background program, which must be enabled.
 func LaunchSupervised() error { return startSupervised() }

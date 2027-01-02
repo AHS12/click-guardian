@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -59,6 +60,12 @@ type Application struct {
 	titleStyled   bool
 	minimized     bool
 	lost          bool // no connection for a while
+	started       bool // the window is on screen
+
+	// How the window was opened after an update, for before Run
+	Updated      bool // the updater waits to hear whether this version works
+	UpdateFailed bool // this version was put back
+	Protect      bool // protection was asked for
 }
 
 // NewApplication creates the window for a connected link.
@@ -93,7 +100,9 @@ func (app *Application) Run() {
 	app.show(app.state)
 
 	go app.receive()
-	go update.Clean()
+	if !app.Updated { // the updater still needs its files
+		go update.Clean()
+	}
 	go func() {
 		for range time.Tick(windowCheck) {
 			fyne.Do(app.checkWindow)
@@ -132,6 +141,28 @@ func (app *Application) show(state ipc.State) {
 		app.showStatus()
 	}
 	app.refreshWindow()
+	app.afterUpdate()
+}
+
+// afterUpdate reports to the updater how this version does, or shows that the update failed,
+// once it is clear whether protection is back. Waiting for permission is fine: the old
+// version would have to wait for it as well.
+func (app *Application) afterUpdate() {
+	if !app.started || app.Protect && app.state.Status == ipc.Stopped {
+		return
+	}
+	if app.Updated {
+		app.Updated = false
+		var err error
+		if app.state.Status == ipc.Failed {
+			err = errors.New("protection did not start")
+		}
+		update.Confirm(err)
+	}
+	if app.UpdateFailed {
+		app.showAbout()
+		app.UpdateFailed = false
+	}
 }
 
 func (app *Application) setupUI() {
@@ -204,6 +235,8 @@ func (app *Application) setupUI() {
 		app.titleStyled = styleTitleBar(app.window)
 		app.pacer = smooth.Start(app.window)
 		style.OnAnimate = app.pacer.For
+		app.started = true
+		app.afterUpdate()
 	})
 	app.window.SetCloseIntercept(app.handleWindowClose)
 	app.window.SetPadded(false)
@@ -227,8 +260,9 @@ func (app *Application) windowSize() fyne.Size {
 func (app *Application) showAbout() {
 	if app.about == nil {
 		app.about = app.pages.NewPanel("About", panels.About(panels.AboutCallbacks{
-			Protecting: func() bool { return app.state.Status == ipc.Active },
+			Protecting: func() bool { return app.state.Status == ipc.Active || app.state.Status == ipc.Waiting },
 			Quit:       app.quit,
+			Failed:     app.UpdateFailed,
 		}))
 	}
 	app.pages.Open(app.about)
@@ -340,6 +374,9 @@ func (app *Application) handleWindowClose() {
 // quit ends the program at once. Fyne's own way out can wait forever for an event it has
 // lost, and there is nothing to save here: the background program has the settings.
 func (app *Application) quit() {
+	if app.Updated && app.started { // closed before protection was on, which is no reason to go back
+		update.Confirm(nil)
+	}
 	app.link.Close()
 	os.Exit(0)
 }

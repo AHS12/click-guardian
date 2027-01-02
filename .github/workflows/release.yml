@@ -42,6 +42,14 @@ jobs:
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
           bash scripts/check-version.sh "$TAG"
+      # Versions before 2.0.2 have no keys and aren't signed
+      - name: The keys that sign updates have to be there
+        env:
+          UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
+        run: |
+          keys=internal/update/keys.txt
+          [ -e $keys ] || exit 0
+          grep -qE '^[A-Za-z0-9+/]{43}=' $keys && [ -n "$UPDATE_SIGN_KEY" ] || { echo "::error::No keys. Run scripts/setup-signing.sh"; exit 1; }
 
   windows:
     needs: check
@@ -55,6 +63,9 @@ jobs:
     uses: ./.github/workflows/macos.yml
     with:
       ref: ${{ needs.check.outputs.tag }}
+    secrets:
+      MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+      MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
   linux:
     needs: check
     if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'linux' }}
@@ -77,3 +88,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" files/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Without the signed list, the app doesn't update itself to this version
+  sign:
+    needs: [check, attach]
+    if: ${{ !failure() && !cancelled() && needs.attach.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Sign the files that the app updates itself from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
+        run: |
+          [ -e cmd/sign-release ] || exit 0
+          go run ./cmd/sign-release "$TAG"

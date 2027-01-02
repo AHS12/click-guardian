@@ -115,6 +115,8 @@ func notify(message string) error {
 
 func startSupervised() error { return systemctl("start", "--no-block", unitName()) }
 
+func launch() error { return run(BackgroundCommand()) }
+
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {

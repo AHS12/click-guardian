@@ -13,12 +13,14 @@ import (
 	"click-guardian/internal/config"
 	"click-guardian/internal/gui"
 	"click-guardian/internal/ipc"
+	"click-guardian/internal/update"
 	"click-guardian/internal/version"
 	"click-guardian/pkg/platform"
 )
 
 func main() {
 	minimized, protect, stopped := false, false, false
+	updated, updateFailed := false, false
 	for i := 1; i < len(os.Args); i++ {
 		switch os.Args[i] {
 		case "--minimized":
@@ -27,6 +29,10 @@ func main() {
 			protect = true
 		case "--stopped": // after an update, if protection was off
 			stopped = true
+		case update.Updated: // from the updater, which waits to hear whether this version works
+			updated = true
+		case update.Failed: // from the updater, which has put this version back
+			updateFailed = true
 		case "--data-dir":
 			if i++; i < len(os.Args) {
 				config.Dir, _ = filepath.Abs(os.Args[i])
@@ -40,9 +46,23 @@ func main() {
 		}
 	}
 
+	if runUpdateHelper(os.Args[1:]) {
+		return
+	}
+	if updated {
+		update.Started()
+	}
+
 	link, state, err := gui.Connect(15 * time.Second)
 	if errors.Is(err, gui.ErrAlreadyOpen) {
+		if updated { // opened by hand in the meantime
+			update.Confirm(nil)
+		}
 		return
+	}
+	if err != nil && updated {
+		update.Confirm(err)
+		os.Exit(1)
 	}
 	if err != nil {
 		platform.ShowMessageBox("Click Guardian", "Click Guardian's background program could not be started.\n\n"+err.Error())
@@ -67,7 +87,9 @@ func main() {
 		return
 	}
 	debug.SetGCPercent(50) // less memory for slightly more work
-	gui.NewApplication(link, state).Run()
+	window := gui.NewApplication(link, state)
+	window.Updated, window.UpdateFailed, window.Protect = updated, updateFailed, protect
+	window.Run()
 }
 
 func showHelp() {

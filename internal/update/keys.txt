@@ -1,0 +1,4 @@
+# The public keys that updates are checked with, one on each line: the one in use, and a
+# spare. They aren't secret. See docs/UPDATE_SIGNING.md.
+MBn/+r0CVJqlAHOdSfqtT3JCzMGv6aS4beUAbGAz8h4=
+ZtNbM3EXzPIBFtIOSE8cDVD6Tj/zDYLPF+GnyO6vKNA=

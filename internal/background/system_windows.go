@@ -23,6 +23,8 @@ func allowForeground(pid int) { procAllowSetForegroundWindow.Call(uintptr(pid)) 
 
 func askPermission() error { return nil }
 
+func requestPermission(bool) {}
+
 type realClock struct{}
 
 func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
